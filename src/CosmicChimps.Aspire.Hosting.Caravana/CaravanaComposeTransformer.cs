@@ -333,7 +333,26 @@ internal static partial class CaravanaComposeTransformer
     private static bool IsDashboard(YamlNode service) =>
         service is YamlMappingNode m
         && Get(m, "image") is YamlScalarNode { Value: { } image }
-        && image.Contains("aspire-dashboard", StringComparison.OrdinalIgnoreCase);
+        && IsDashboardImage(image);
+
+    // Aspire 13 published mcr.microsoft.com/dotnet/(nightly/)aspire-dashboard; Aspire 17 publishes
+    // mcr.microsoft.com/aspire/(nightly/)dashboard. Match either, on the repository alone: the tag or
+    // digest is stripped first, so a mirrored copy and a pinned digest still count.
+    internal static bool IsDashboardImage(string image)
+    {
+        if (image.Contains("aspire-dashboard", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var repository = image.Split('@')[0];
+        var lastSlash = repository.LastIndexOf('/');
+        var colon = repository.LastIndexOf(':');
+        if (colon > lastSlash)
+            repository = repository[..colon];
+        return AspireDashboardRepository().IsMatch(repository);
+    }
+
+    [GeneratedRegex(@"(^|/)aspire/(nightly/)?dashboard$", RegexOptions.IgnoreCase)]
+    private static partial Regex AspireDashboardRepository();
 
     private static void DropDependsOn(YamlMappingNode service, HashSet<string> dropped)
     {

@@ -6,7 +6,7 @@ using YamlDotNet.RepresentationModel;
 namespace CosmicChimps.Aspire.Hosting.Caravana.Tests;
 
 /// <summary>
-/// The transform on real Aspire 13.6.1 output (the fixture), with a fake .env file.
+/// The transform on real Aspire output (the fixture), with a fake .env file.
 /// </summary>
 public class ComposeTransformerTests
 {
@@ -91,6 +91,49 @@ public class ComposeTransformerTests
         Assert.Null(EnvValue(compose, "webfrontend", "OTEL_EXPORTER_OTLP_ENDPOINT"));
         // The other OTEL settings are about the service itself and stay.
         Assert.Equal("apiservice", EnvValue(compose, "apiservice", "OTEL_SERVICE_NAME"));
+    }
+
+    [Theory]
+    [InlineData("mcr.microsoft.com/aspire/nightly/dashboard:17.0")]
+    [InlineData("mcr.microsoft.com/aspire/dashboard:17.0.0")]
+    [InlineData("mcr.microsoft.com/aspire/nightly/dashboard")]
+    [InlineData("myregistry.azurecr.io/mirror/aspire/dashboard@sha256:abc123")]
+    [InlineData("myregistry.azurecr.io:5000/aspire/dashboard:17.0")]
+    [InlineData("mcr.microsoft.com/dotnet/aspire-dashboard:9.0")]
+    [InlineData("mcr.microsoft.com/dotnet/nightly/aspire-dashboard:13.6")]
+    public void TheDashboardImage_IsRecognised(string image)
+    {
+        Assert.True(CaravanaComposeTransformer.IsDashboardImage(image));
+    }
+
+    [Theory]
+    [InlineData("ghcr.io/acme/dashboard:1.0")]
+    [InlineData("ghcr.io/acme/aspire/dashboard-ui:1.0")]
+    [InlineData("docker.io/library/redis:8.6")]
+    public void AnotherImage_IsNotTheDashboard(string image)
+    {
+        Assert.False(CaravanaComposeTransformer.IsDashboardImage(image));
+    }
+
+    [Fact]
+    public void TheAspire17Dashboard_IsDroppedByDefault_WithItsReferences()
+    {
+        // Aspire 17 publishes the dashboard from mcr.microsoft.com/aspire/nightly/dashboard.
+        var compose = Fixture("docker-compose.yaml")
+            .Replace(
+                "mcr.microsoft.com/dotnet/nightly/aspire-dashboard:latest",
+                "mcr.microsoft.com/aspire/nightly/dashboard:17.0"
+            );
+        Assert.DoesNotContain("aspire-dashboard", compose);
+
+        var result = Run(compose: compose);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.DoesNotContain("aspire/nightly/dashboard", result.Compose);
+        Assert.DoesNotContain("demo-aspire-compose-dashboard", result.Compose);
+        Assert.Null(EnvValue(result.Compose!, "apiservice", "OTEL_EXPORTER_OTLP_ENDPOINT"));
+        Assert.Null(EnvValue(result.Compose!, "webfrontend", "OTEL_EXPORTER_OTLP_ENDPOINT"));
+        Assert.Equal("apiservice", EnvValue(result.Compose!, "apiservice", "OTEL_SERVICE_NAME"));
     }
 
     [Fact]
