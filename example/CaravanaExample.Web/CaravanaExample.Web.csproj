@@ -6,6 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.StackExchange.Redis" Version="13.6.4" />
+    <PackageReference Include="Aspire.StackExchange.Redis" Version="17.0.0" />
   </ItemGroup>
 </Project>

@@ -41,7 +41,7 @@ var files = builder
     .WithCaravanaBackup(caravana, CaravanaBackupEngine.Volume);
 
 builder
-    .AddProject<Projects.CaravanaExample_Web>("web")
+    .AddDotnetProject("web", "../CaravanaExample.Web/CaravanaExample.Web.csproj")
     .WithExternalHttpEndpoints()
     .WithReference(cache)
     .WaitFor(cache)
