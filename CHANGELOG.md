@@ -12,6 +12,20 @@ release renames it.
 
 ## Unreleased
 
+### Changed
+- Builds on Aspire 17.0.0 (`Aspire.Hosting.Docker` 17.0.0). The example AppHost moved off the deprecated
+  `Aspire.AppHost.Sdk` to `Microsoft.NET.Sdk` with `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, and adds
+  its web project with `AddDotnetProject`; a project added that way publishes and deploys like one added with
+  `AddProject`. Running `aspire deploy` needs the Aspire 17 CLI, and `aspire deploy --project` is now `--apphost`.
+
+### Fixed
+- The Aspire dashboard is dropped again (with the `OTEL_*` entries that point at it) on Aspire 17, whose Compose
+  output uses the image `mcr.microsoft.com/aspire/nightly/dashboard` instead of `aspire-dashboard`. Mirrored
+  copies and digest-pinned references are recognised too.
+
+**Upgrade** from the 13.6 line: move your AppHost to Aspire 17 first (see the Aspire 17 breaking changes), install the
+Aspire 17 CLI, and use `--apphost` where you passed `--project`.
+
 ## 13.6.6 - 2026-11-24
 
 ### Added

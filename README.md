@@ -14,7 +14,8 @@ Run it again and the same app is updated.
 
 ## Requirements
 
-- .NET 10, Aspire 13.6 (this package builds on `Aspire.Hosting.Docker` 13.6.4).
+- .NET 10, Aspire 17.0 (this package builds on `Aspire.Hosting.Docker` 17.0.0). On Aspire 13.6, use the 13.6.x line of this package.
+- The Aspire 17 CLI (`aspire`) to run `aspire deploy`. Aspire 17 no longer runs `aspire deploy` from an older CLI; install it from [get.aspire.dev](https://get.aspire.dev) or as a .NET tool (see [GitHub Actions](#github-actions)). Building the AppHost doesn't need it.
 - Caravana 0.9.0 or later (its API 0.21 accepts what Aspire writes: a network and volumes with
   `driver`, and `entrypoint`).
 - A container registry both `aspire deploy` can push to and Caravana can pull from.
@@ -28,7 +29,7 @@ Run it again and the same app is updated.
 dotnet add package CosmicChimps.Aspire.Hosting.Caravana
 ```
 
-The package's version follows Aspire's: 13.6.x builds on Aspire 13.6, and the last number counts
+The package's version follows Aspire's: 17.0.x builds on Aspire 17.0 (13.6.x on Aspire 13.6), and the last number counts
 this package's own releases on that line, so it doesn't match Aspire's patch number. Pick the
 line that matches your AppHost's Aspire version; [CHANGELOG.md](CHANGELOG.md) says which Aspire
 version each release builds on. Releases before 13.6.4 were numbered 0.x.
@@ -62,7 +63,7 @@ var db = builder.AddPostgres("db")
     .WithDataVolume()
     .WithCaravanaBackup(caravana, CaravanaBackupEngine.Postgres, schedule: "0 3 * * *", keep: 7);
 
-builder.AddProject<Projects.Shop_Web>("web")
+builder.AddDotnetProject("web", "../Shop.Web/Shop.Web.csproj")  // Aspire 17: a project by path (Aspire.Hosting.Dotnet)
     .WithExternalHttpEndpoints()
     .WithReference(db)
     .WaitFor(db)
@@ -79,6 +80,8 @@ docker login ghcr.io
 dotnet user-secrets set Parameters:caravana-url https://caravana.example.com   # or answer the prompts
 aspire deploy
 ```
+
+In Aspire 17 the AppHost is a plain `Microsoft.NET.Sdk` project with `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet` package references (the `Aspire.AppHost.Sdk` is deprecated), and a project is added by path with `AddDotnetProject`; a relative path is taken from the AppHost's directory. If the AppHost isn't the only one under the current directory, tell the CLI which with `aspire deploy --apphost path/to/AppHost.csproj`.
 
 `example/` is a complete AppHost (a web project, Redis with a password parameter and a container with a
 data volume) that builds in CI.
@@ -159,7 +162,7 @@ var db = builder.AddPostgres("postgres", password: dbPassword);
 builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26.4")
     .WithEnvironment("KC_DB_PASSWORD", dbPassword);          // the whole value
 
-builder.AddProject<Projects.Banana_Api>("api")
+builder.AddDotnetProject("api", "../Banana.Api/Banana.Api.csproj")
     .WithReference(db);                                      // ConnectionStrings__postgres holds it inside a connection string
 ```
 
@@ -217,7 +220,7 @@ the repository:
 
 ```bash
 dotnet new tool-manifest
-dotnet tool install Aspire.Cli --version 13.6.4   # the Aspire version this package builds on
+dotnet tool install Aspire.Cli --version 17.0.0   # the Aspire version this package builds on
 ```
 
 Commit `.config/dotnet-tools.json`. Then the workflow restores the tool and runs it:
