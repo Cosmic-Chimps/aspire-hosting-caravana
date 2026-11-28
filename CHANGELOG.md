@@ -12,6 +12,8 @@ release renames it.
 
 ## Unreleased
 
+## 17.0.0 - 2026-11-28
+
 ### Changed
 - Builds on Aspire 17.0.0 (`Aspire.Hosting.Docker` 17.0.0). The example AppHost moved off the deprecated
   `Aspire.AppHost.Sdk` to `Microsoft.NET.Sdk` with `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, and adds
