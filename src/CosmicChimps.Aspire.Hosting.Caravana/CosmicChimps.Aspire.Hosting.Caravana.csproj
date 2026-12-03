@@ -17,6 +17,8 @@
     <RepositoryUrl>https://github.com/Cosmic-Chimps/aspire-hosting-caravana</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The Caravana app icon (brand icon-128-dark): the dark tile reads on light and dark galleries. -->
+    <PackageIcon>icon.png</PackageIcon>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
@@ -38,5 +40,6 @@
   <ItemGroup>
     <!-- The repo-root README is the GitHub landing page and the package readme: one copy. -->
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

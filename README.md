@@ -291,3 +291,5 @@ step says so when Caravana answers `image_not_found` or `registry_auth_failed`.
 ## License
 
 MIT.
+
+The Caravana logo (the package icon) is © Cosmic Chimps S.L. and is not covered by the MIT licence.
