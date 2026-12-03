@@ -12,6 +12,8 @@ release renames it.
 
 ## Unreleased
 
+## 17.0.1 - 2026-12-03
+
 ### Added
 - The package has an icon: Caravana's mark on a dark tile, so nuget.org and IDE package managers show it in
   both light and dark themes. The logo is © Cosmic Chimps S.L. and isn't covered by the MIT licence.
