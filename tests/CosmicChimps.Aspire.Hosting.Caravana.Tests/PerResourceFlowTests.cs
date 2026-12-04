@@ -39,6 +39,9 @@ public class PerResourceFlowTests
         /// <summary>The apps whose deploy is answered with an error instead of being accepted.</summary>
         internal Dictionary<string, HttpResponseMessage> RefusedDeploys { get; } = [];
 
+        /// <summary>App IDs the token may not read (403).</summary>
+        internal HashSet<string> ForbiddenApps { get; } = [];
+
         internal int? ListStatus { get; set; }
         internal int? ProjectStatus { get; set; }
         internal bool ProjectExists { get; set; } = true;
@@ -76,6 +79,8 @@ public class PerResourceFlowTests
             // v1 / apps / {id} [/ compose | / deployments / {dep}]
             if (segments is ["v1", "apps", var id])
             {
+                if (ForbiddenApps.Contains(id))
+                    return FakeHandler.Error(HttpStatusCode.Forbidden, "token_scope", "outside the token's scope");
                 if (!Apps.TryGetValue(id, out var services))
                     return FakeHandler.Error(HttpStatusCode.NotFound, "not_found", "no such app");
                 var names = string.Join(",", services.Select(s => $$"""{"name":"{{s}}"}"""));
@@ -419,6 +424,21 @@ public class PerResourceFlowTests
         var result = await flow.RunAsync(Plan([App("web")]), Ct);
 
         Assert.Equal(AppOutcomeKind.Deployed, Assert.Single(result.Outcomes).Kind);
+    }
+
+    [Fact]
+    public async Task AComposeAppOutsideTheTokensScope_IsWarnedAbout_AndTheDeployGoesOn()
+    {
+        // The Compose layout's app is in project `default`; a token for project `shop` alone can't read it.
+        var lab = new Lab();
+        lab.ForbiddenApps.Add("shop");
+        var handler = lab.Handler();
+        var (flow, log) = NewFlow(handler);
+
+        await flow.RunAsync(Plan([App("web")]), Ct);
+
+        Assert.Equal(["web"], Posts(handler));
+        Assert.Contains(log.Messages, m => m.StartsWith("Warning:") && m.Contains("Could not check app 'shop'"));
     }
 
     [Fact]

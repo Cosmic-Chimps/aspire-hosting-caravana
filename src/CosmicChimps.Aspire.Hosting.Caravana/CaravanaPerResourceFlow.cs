@@ -239,10 +239,23 @@ internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedac
         {
             app = await api.GetAppAsync(composeAppId, ct);
         }
+        catch (CaravanaApiException ex) when (ex.Status == 403)
+        {
+            // The Compose layout's app is usually in project `default`, outside a token limited to this
+            // project (a project deploy token, or a person with a role on this project only). Such a token
+            // can't check it, and the deploy can't touch it either: say so, and go on.
+            logger.LogWarning(
+                "Could not check app '{AppId}' (the token can't read it): if an earlier deploy of this AppHost made it as one "
+                    + "Compose app, its data stays in it and the new apps start empty. See \"Switching from one Compose app\" "
+                    + "in the README.",
+                composeAppId
+            );
+            return;
+        }
         catch (CaravanaApiException ex)
         {
             throw new CaravanaDeployException(
-                $"Could not read app '{composeAppId}': {ex.Describe()}" + (ex.Status is 401 or 403 ? ". " + TokenHint : "")
+                $"Could not read app '{composeAppId}': {ex.Describe()}" + (ex.Status == 401 ? ". " + TokenHint : "")
             );
         }
 
