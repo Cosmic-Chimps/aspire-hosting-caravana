@@ -4,9 +4,10 @@ Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com
 a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
 images (as Aspire always does), turns the AppHost into **one Caravana app** (each resource a service),
 deploys it, waits until it is healthy and prints Caravana's warnings, or fails with Caravana's reason.
-Run it again and the same app is updated.
+Run it again and the same app is updated. Or give each resource its own app, so a deploy can leave Postgres
+alone and update only the web app: see [One app per resource](#one-app-per-resource).
 
-- One AppHost, one app. Services reach each other by name, as they do in Aspire's Compose output.
+- One AppHost, one app (or, if you ask for it, one app per resource). Services reach each other by name, as they do in Aspire's Compose output.
 - Secret parameters travel as Caravana secrets: never in the Compose file, a log line or the console.
 - Volumes get valid, stable names, so data survives redeploys.
 - What Compose can't say (domain, health check, backup, memory) is a per-resource call.
@@ -19,6 +20,8 @@ Run it again and the same app is updated.
 - Caravana 0.9.0 or later (its API 0.21 accepts what Aspire writes: a network and volumes with
   `driver`, and `entrypoint`).
 - A container registry both `aspire deploy` can push to and Caravana can pull from.
+- For `Layout = CaravanaLayout.AppPerResource`: Caravana 0.25.2 or later, and a token from a person with the
+  `maintain` role on the project. See [One app per resource](#one-app-per-resource).
 - For `AsCaravanaProviderSecret`: Caravana 0.21.0 or later with a secret provider set up, and the release
   with secret templates (API 0.59.0) when a parameter is used inside a longer value. See
   [Secrets from a Caravana secret provider](#secrets-from-a-caravana-secret-provider).
@@ -94,10 +97,11 @@ data volume) that builds in CI.
 | --- | --- | --- |
 | `Url` | required | Caravana's address. Literal or parameter (`.AsCaravanaValue()`). |
 | `Token` | required | An API token, `cvat_...`. Literal or parameter. |
-| `Project` | `default` | Created if it doesn't exist (full token). |
+| `Layout` | `Compose` | `Compose` is one app for the AppHost. `AppPerResource` is one app per resource: see [One app per resource](#one-app-per-resource). |
+| `Project` | `default`; the `name` argument with `AppPerResource` | Created if it doesn't exist (full token). |
 | `Environment` | `production` | Created if it doesn't exist (full token). |
-| `AppName` | the `name` argument | The app's name in its environment. |
-| `DisplayName` | the app ID | What Caravana's console shows. |
+| `AppName` | the `name` argument | The app's name in its environment. An error with `AppPerResource`: each app is named after its resource. |
+| `DisplayName` | the app ID | What Caravana's console shows. Ignored, with a warning, with `AppPerResource`. |
 | `DeployDashboard` | `false` | Deploy the Aspire dashboard too. It has no sign-in unless you configure one, so it is off. |
 | `WaitForDeployment` | `true` | Wait until healthy and fail the step otherwise. |
 | `DeploymentTimeout` | 10 minutes | How long to wait. |
@@ -124,11 +128,116 @@ All take the `caravana` builder and go on any resource (`T : IResource`).
 | `WithCaravanaIdentity(caravana, name, audience, ttl?)` | Asks Caravana for a Nomad workload identity: each copy finds a signed token for `audience` (1 to 4 values) in `/secrets/nomad_<name>.jwt`, renewed by Nomad, to prove who it is to another system without a stored secret. `ttl` is whole seconds, 1 minute to 24 hours (Caravana's default is 1 hour). Up to 4 identities per service, each with its own name. Needs Caravana API 0.41.0 (an older one refuses the deploy). The publisher never reads or stores the token. |
 | `WithCaravanaBellaIdentity(caravana, environmentId, ttl?)` | `WithCaravanaIdentity` with the name `bella` and the audience `bella-spiffe/<environmentId>`, the one Bella Baxter recommends for the environment. |
 | `WithCaravanaMemory(caravana, reservedMB, maxMB?)` | Written as `mem_reservation` / `mem_limit`. |
-| `WithCaravanaExclude(caravana)` | Leaves the resource out of the app (and its `depends_on` entries). |
+| `WithCaravanaExclude(caravana)` | Sends nothing for the resource. With `Compose`, the resource is left out of the app (and its `depends_on` entries). With `AppPerResource`, its app is left as it is. |
+| `WithCaravanaSkipRedeploy(caravana)` | `AppPerResource` only: creates the resource's app if it doesn't exist, and sends nothing for it if it does. Refused with `Compose`. See [Skip or exclude](#skip-or-exclude). |
 
 A service with more than one port (the dashboard has three) needs to say which one is its front: the
 publisher uses its first published port (else the first exposed one) for the health check and for a
 domain without `port`.
+
+## One app per resource
+
+By default the AppHost is one Compose app, and a deploy resolves every image tag again, so `postgres:17.6` is
+replaced whenever Docker republishes that tag. With `Layout = CaravanaLayout.AppPerResource` each resource is an
+app of its own in one project: `web`, `postgres` and `cache` are three apps, each with one service named after
+the resource and its own deployments, status, rollback and promotion in Caravana. A deploy can then leave the
+database alone and update only the web app.
+
+```csharp
+var caravana = builder.PublishToCaravana("shop", s =>
+{
+    s.Url = caravanaUrl.AsCaravanaValue();
+    s.Token = caravanaToken.AsCaravanaValue();   // a full token of a person with `maintain` on the project
+    s.Layout = CaravanaLayout.AppPerResource;
+    // s.Project defaults to "shop", the name given to PublishToCaravana
+});
+
+builder.AddPostgres("db").WithDataVolume().WithCaravanaSkipRedeploy(caravana);
+```
+
+- **What is sent.** The same transform as the Compose layout (variables, secrets, provider secrets, volume names,
+  and every per-resource call). Its Compose file is then cut into one file with one service for each resource,
+  and each is deployed to its own app with the same call as before. Every per-resource setting lands on that
+  resource's app exactly as it lands on its service in the Compose layout.
+- **Project.** `Project` defaults to the name given to `PublishToCaravana` (the Compose layout's default is
+  `default`). An explicit `Project` wins. The project and environment are created when missing and the token's
+  person may; otherwise the step fails saying to create them first. A project name has to be a Caravana name:
+  lower-case letters, numbers and single dashes.
+- **Names.** Apps in the same project and environment reach each other by name. An app with one service answers
+  to its bare app name, so `Host=postgres` and `http://web:8080`, as Aspire wrote them, keep working with no
+  rewriting. That needs **Caravana 0.25.2 or later**: the step reads Caravana's version first and refuses an older
+  one before sending anything. If two apps answer to the same name, Caravana lists it on the app and the step warns,
+  naming both.
+- **Order.** Apps are deployed in waves by `depends_on` (`WaitFor`): every app of a wave waits for the
+  deployments of the earlier waves to be healthy, and apps that don't depend on each other are deployed at the
+  same time. If one fails, the apps that come after it are not deployed and the apps already deployed stay as
+  they are. The step fails with Caravana's reason, naming the app, and lists which apps were deployed, skipped,
+  excluded and not reached. A resource that others `WaitForCompletion` on (a migration job, say) becomes an app
+  like any other, as it is in the Compose layout, and what waits for it waits for its deployment to be healthy.
+  With `WaitForDeployment = false` every app is sent in dependency order without waiting, so the ordering above
+  doesn't hold.
+- **Limits.** Caravana needs the app ID, a dash and the service name to fit in 63 characters. The ID is
+  `<project>--<environment>--<resource>`, so a long project or resource name can break it: the step refuses before
+  sending anything, naming the resource. A resource name has to be a Caravana name too.
+- **Apps the AppHost no longer has.** An app in the project and environment that no resource of the AppHost
+  matches (you removed or renamed the resource) is never deleted: the step warns, naming it.
+- **Not allowed here.** `AppName` is an error (each app is named after its resource), and `DisplayName` is ignored
+  with a warning.
+
+### Skip or exclude
+
+| | `Compose` (one app) | `AppPerResource` |
+| --- | --- | --- |
+| `WithCaravanaSkipRedeploy` | Refused before anything is sent: one app can't skip one of its services. | Creates the resource's app if it doesn't exist, and sends nothing for it if it does. The apps that wait for it don't wait for a deploy of it. |
+| `WithCaravanaExclude` | Leaves the service out of the one app, with its `depends_on` entries. | Sends nothing for the resource: its app, if there is one, stays as it is. The step warns only when no app of that name exists, since what uses it won't reach it. The apps that wait for it don't wait for it. |
+
+Use `WithCaravanaSkipRedeploy` for Postgres and Redis, so a moved upstream tag can't replace them while you deploy
+the web app. Use `WithCaravanaExclude` when something outside the AppHost decides, for example CI passes
+`Deploy:Postgres=false` and the AppHost reads it:
+
+```csharp
+var db = builder.AddPostgres("db").WithDataVolume();
+if (!builder.Configuration.GetValue("Deploy:Postgres", true))
+    db.WithCaravanaExclude(caravana);
+```
+
+### The token
+
+Every Caravana API token acts as the person who made it and is checked against that person's role in each
+project and environment. For this layout:
+
+1. In Caravana, make a person for CI and give it the role `maintain` on the project only (or on one environment
+   of it).
+2. Sign in as that person and make a full API token. It can list, create and deploy that project's apps and
+   nothing outside it.
+
+A **deploy token** covers one app only, so it doesn't fit: Caravana refuses the second app, and the step's message
+says that this layout needs a token from a person with `maintain` on the project. Creating a project or an
+environment that doesn't exist yet needs an owner or an admin: create them once yourself, and the CI person only
+deploys.
+
+### Switching from one Compose app
+
+Data and domains belong to the app. A volume is `<app-id>_<volume>` and can't be moved to another app, and a
+domain belongs to one app (`409 domain_taken`). So an AppHost that is already deployed as one Compose app can't
+just change layout: its Postgres data would stay in the old app's volume, where the new `postgres` app can't
+see it.
+
+While an app with more than one service exists at the ID the Compose layout uses (project from the `Project`
+setting, else `default`; app name the name given to `PublishToCaravana`, or `AppName`), the step refuses
+`AppPerResource` before sending anything, naming that app and pointing here. To switch:
+
+1. **Back up.** Dump each database (`pg_dump` for Postgres, or the backup `WithCaravanaBackup` makes and
+   Caravana's Backups tab lists), and copy out what the volumes hold. Keep it where deleting the old app can't
+   take it with it.
+2. **Delete the old app** in Caravana. This is when the old domains are freed and the downtime starts.
+3. **Deploy with `Layout = CaravanaLayout.AppPerResource`.** The new apps are created, and the domains
+   from `WithCaravanaDomain` are claimed by the new web app.
+4. **Restore the data** into the new apps: load the dump into the new `postgres` app and put the files back into
+   the new volumes. Then check the apps and remove what you no longer need.
+
+To go back from `AppPerResource` to `Compose`, delete the per-resource apps first: their domains and volumes
+belong to them, and the Compose deploy would make one app of its own beside them.
 
 ## How secrets travel
 
@@ -212,6 +321,8 @@ unique, so the same AppHost gives the same volume on every run. On the host it i
   read or create projects, so create the project and environment first. The publisher notices (403),
   carries on, and if Caravana then says the project or environment doesn't exist, tells you to create
   them or use a full token.
+- With `Layout = AppPerResource` a deploy token doesn't fit (it covers one app): use a full token made by a
+  person with `maintain` on the project. See [The token](#the-token).
 
 ## GitHub Actions
 
@@ -274,11 +385,15 @@ step says so when Caravana answers `image_not_found` or `registry_auth_failed`.
 
 ## Limitations
 
-- One AppHost is one Caravana app. Caravana's rules for an app apply (one volume belongs to one service,
-  service names are DNS labels, and so on); anything it can't honor fails the deploy naming the field.
+- One AppHost is one Caravana app, unless you choose [one app per resource](#one-app-per-resource). Then every
+  resource is its own app: resources can't be grouped into an app, and the layout is not chosen per resource.
+  Caravana's rules for an app apply (one volume belongs to one service, service names are DNS labels, and so on);
+  anything it can't honor fails the deploy naming the field.
+- The publisher never deletes an app, and doesn't move data or domains between layouts.
 - Images are built and pushed by Aspire, not by Caravana.
 - Service references work as Aspire writes them (`http://<service>:<port>`), which resolve by name inside
-  one Caravana app. Aspire's service discovery isn't rendered from Nomad.
+  one Caravana app, or between the apps of one project and environment with one app per resource (Caravana 0.25.2).
+  Aspire's service discovery isn't rendered from Nomad.
 - The Aspire dashboard isn't deployed unless asked, and the `OTEL_*` entries that point at it are removed
   from the other services when it isn't.
 - Secrets are environment variables. Values that come from parameters not marked secret are plain
