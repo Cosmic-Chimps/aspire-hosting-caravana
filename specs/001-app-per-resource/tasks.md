@@ -8,7 +8,7 @@ passing. Tests go in the same commit as the code they cover.
 - [X] P002 `WithCaravanaSkipRedeploy` + annotation + `CaravanaServiceSettings.SkipRedeploy`; the Compose
   layout refuses it. XML docs on `WithCaravanaExclude` per layout. Tests.
 - [X] P003 `TransformInput.AppPerResource` (no excluded-reference warning when true). Tests.
-- [ ] P004 `CaravanaComposeSplitter.Split` + `Waves` (pure). Tests on both fixtures.
+- [X] P004 `CaravanaComposeSplitter.Split` + `Waves` (pure). Tests on both fixtures.
 - [ ] P005 API client: `AppInfo.Services` / `Conflicts` (optional parsing), `ListAppsAsync`. Tests with the
   fake handler.
 - [ ] P006 Refactor `CaravanaDeployFlow` into `CheckServerAsync` / `EnsurePlaceAsync` / `DeployAndWaitAsync`
