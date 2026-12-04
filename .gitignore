@@ -14,3 +14,6 @@ aspire-output/
 # CI output (ci.yml: test results + pack verification)
 test-results/
 pack-check/
+
+# Per-developer Clockify link written by /clockify-setup
+.claude/clockify.json
