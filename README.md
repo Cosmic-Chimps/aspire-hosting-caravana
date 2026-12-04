@@ -227,9 +227,9 @@ While an app with more than one service exists at the ID the Compose layout uses
 setting, else `default`; app name the name given to `PublishToCaravana`, or `AppName`), the step refuses
 `AppPerResource` before sending anything, naming that app and pointing here. To switch:
 
-1. **Back up.** Dump each database (`pg_dump` for Postgres, or the backup `WithCaravanaBackup` makes and
-   Caravana's Backups tab lists), and copy out what the volumes hold. Keep it where deleting the old app can't
-   take it with it.
+1. **Back up, outside Caravana.** Dump each database yourself (`pg_dump` for Postgres) and copy out what the
+   volumes hold, to somewhere of your own. A backup that `WithCaravanaBackup` made is no help here: Caravana
+   restores a backup only into the app it came from, and deleting that app deletes its volumes.
 2. **Delete the old app** in Caravana. This is when the old domains are freed and the downtime starts.
 3. **Deploy with `Layout = CaravanaLayout.AppPerResource`.** The new apps are created, and the domains
    from `WithCaravanaDomain` are claimed by the new web app.

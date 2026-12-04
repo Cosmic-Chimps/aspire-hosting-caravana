@@ -105,8 +105,9 @@ refuses before sending anything and says how to migrate.
 1. **Given** an app exists at the ID the Compose layout would use (project from the `Project` setting, else
    `default`; app from `AppName`, else the AppHost name) and it holds more than one service, **When**
    deployed with the new layout, **Then** the step fails before any write. It names that app and points to
-   the README's migration steps: back up, dump and restore the data into the new app, move the domains,
-   delete the old app.
+   the README's migration steps: dump the data outside Caravana (a Caravana backup restores only into the
+   app it came from, and deleting an app deletes its volumes), delete the old app, deploy the new layout,
+   load the dump into the new apps. This means downtime.
 2. **Given** no app at that ID, or one with a single service (as with an AppHost named like one of its
    resources), **When** deployed, **Then** the deploy goes on.
 

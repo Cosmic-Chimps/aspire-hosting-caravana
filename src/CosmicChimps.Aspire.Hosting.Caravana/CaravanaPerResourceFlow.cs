@@ -253,8 +253,8 @@ internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedac
             $"App '{composeAppId}' is the one Compose app an earlier deploy of this AppHost made, with {app.Services.Count} services "
                 + $"({string.Join(", ", app.Services)}). Deploying one app per resource next to it would leave its data and domains "
                 + "behind: a volume belongs to its app, and a domain to one app. Nothing was sent. Follow \"Switching from one "
-                + "Compose app\" in the README: back up and restore the data into the new apps, move the domains, then delete the "
-                + $"app '{composeAppId}'. Or set Layout = Compose to keep deploying it as one app."
+                + $"Compose app\" in the README: dump the data yourself, delete the app '{composeAppId}', deploy again, then load "
+                + "the dump into the new apps. Or set Layout = Compose to keep deploying it as one app."
         );
     }
 
@@ -314,7 +314,7 @@ internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedac
 
     /// <summary>
     /// Two apps of the project can answer to the same name (a resource named like another app's). Caravana lists
-    /// that on the app; a call to the name may reach either.
+    /// that on the app, and a name two services claim answers to neither of them.
     /// </summary>
     private async Task WarnAboutConflictsAsync(string appId, Action<string> warn, CancellationToken ct)
     {
@@ -332,7 +332,7 @@ internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedac
         foreach (var conflict in app?.Conflicts ?? [])
             warn(
                 $"App '{appId}': its service '{conflict.Service}' and service '{conflict.OtherService}' of app '{conflict.OtherApp}' "
-                    + $"both answer to the name '{conflict.Name}', so a call to it may reach either. Rename one of the resources."
+                    + $"both claim the name '{conflict.Name}', so it answers to neither of them. Rename one of the resources."
             );
     }
 }
