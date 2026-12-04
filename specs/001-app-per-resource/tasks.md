@@ -3,7 +3,7 @@
 Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md). Each task leaves the build green and the existing suite
 passing. Tests go in the same commit as the code they cover.
 
-- [ ] P001 `CaravanaLayout`, `CaravanaSettings.Layout`, `CaravanaResource.Layout`; the project defaults to the
+- [X] P001 `CaravanaLayout`, `CaravanaSettings.Layout`, `CaravanaResource.Layout`; the project defaults to the
   AppHost name with `AppPerResource`; validation (`AppName` is an error, `DisplayName` a warning). Tests.
 - [ ] P002 `WithCaravanaSkipRedeploy` + annotation + `CaravanaServiceSettings.SkipRedeploy`; the Compose
   layout refuses it. XML docs on `WithCaravanaExclude` per layout. Tests.

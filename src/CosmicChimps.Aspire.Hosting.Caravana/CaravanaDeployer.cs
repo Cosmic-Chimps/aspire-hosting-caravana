@@ -152,9 +152,29 @@ internal static class CaravanaDeployer
         return found;
     }
 
-    private static void Validate(CaravanaResource resource, ILogger logger)
+    internal static void Validate(CaravanaResource resource, ILogger logger)
     {
-        var problems = new List<string>(CaravanaPlace.Validate(resource.Project, resource.Environment, resource.AppName));
+        var perResource = resource.Layout == CaravanaLayout.AppPerResource;
+        var problems = new List<string>(
+            perResource
+                ? CaravanaPlace.ValidatePlace(resource.Project, resource.Environment)
+                : CaravanaPlace.Validate(resource.Project, resource.Environment, resource.AppName)
+        );
+
+        if (perResource)
+        {
+            if (!CaravanaPlace.IsValidName(resource.Project) && resource.Project == resource.DefaultAppName)
+                problems.Add("The project defaults to the name given to PublishToCaravana with Layout = AppPerResource: set Project to a Caravana name.");
+            if (resource.AppNameSource is not null)
+                problems.Add(
+                    "AppName is not used with Layout = AppPerResource: each app is named after its resource. "
+                        + "Remove AppName, or use Layout = Compose."
+                );
+            if (resource.DisplayName.Length > 0)
+                logger.LogWarning(
+                    "DisplayName is ignored with Layout = AppPerResource: each app is shown under its resource's name."
+                );
+        }
 
         if (!Uri.TryCreate(resource.Url, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
             problems.Add("Url must be an absolute http(s) address such as https://caravana.example.com.");

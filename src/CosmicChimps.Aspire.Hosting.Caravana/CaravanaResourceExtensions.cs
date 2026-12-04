@@ -48,6 +48,7 @@ public static partial class CaravanaResourceExtensions
             // deploy step runs, defaults included.
             UrlSource = settings.Url,
             TokenSource = settings.Token,
+            Layout = settings.Layout,
             ProjectSource = settings.Project,
             EnvironmentSource = settings.Environment,
             AppNameSource = settings.AppName,

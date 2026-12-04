@@ -21,8 +21,18 @@ public sealed class CaravanaResource : Resource
     /// <summary>The API token (resolved). Never logged.</summary>
     public string Token { get; private set; } = string.Empty;
 
-    /// <summary>The project (resolved). Default <c>default</c>.</summary>
+    /// <summary>How the AppHost is laid out. See <see cref="CaravanaSettings.Layout"/>.</summary>
+    public CaravanaLayout Layout { get; set; } = CaravanaLayout.Compose;
+
+    /// <summary>The project (resolved). Default <c>default</c>, or the AppHost's name with <see cref="CaravanaLayout.AppPerResource"/>.</summary>
     public string Project { get; private set; } = CaravanaPlace.DefaultProject;
+
+    /// <summary>
+    /// The project the Compose layout would use: the <c>Project</c> setting, else <c>default</c>. It differs
+    /// from <see cref="Project"/> only with <see cref="CaravanaLayout.AppPerResource"/>, where the app at this
+    /// place decides whether the layout can be switched.
+    /// </summary>
+    internal string ComposeLayoutProject { get; private set; } = CaravanaPlace.DefaultProject;
 
     /// <summary>The environment (resolved). Default <c>production</c>.</summary>
     public string Environment { get; private set; } = CaravanaPlace.DefaultEnvironment;
@@ -68,7 +78,10 @@ public sealed class CaravanaResource : Resource
     {
         Url = await UrlSource.ResolveRequiredAsync("Url", ct);
         Token = await TokenSource.ResolveRequiredAsync("Token", ct);
-        Project = await ProjectSource.ResolveOrDefaultAsync(CaravanaPlace.DefaultProject, ct);
+        ComposeLayoutProject = await ProjectSource.ResolveOrDefaultAsync(CaravanaPlace.DefaultProject, ct);
+        Project = Layout == CaravanaLayout.AppPerResource
+            ? await ProjectSource.ResolveOrDefaultAsync(DefaultAppName, ct)
+            : ComposeLayoutProject;
         Environment = await EnvironmentSource.ResolveOrDefaultAsync(CaravanaPlace.DefaultEnvironment, ct);
         AppName = await AppNameSource.ResolveOrDefaultAsync(DefaultAppName, ct);
         DisplayName = (await DisplayNameSource.ResolveAsync(ct))?.Trim() ?? string.Empty;

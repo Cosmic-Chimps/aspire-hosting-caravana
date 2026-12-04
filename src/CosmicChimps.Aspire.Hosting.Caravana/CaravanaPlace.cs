@@ -27,10 +27,17 @@ internal static partial class CaravanaPlace
             : string.Join(Separator, project, environment, name);
 
     /// <summary>The problems with the three names, each naming the setting. Empty when all are fine.</summary>
-    internal static IReadOnlyList<string> Validate(string project, string environment, string name)
+    internal static IReadOnlyList<string> Validate(string project, string environment, string name) =>
+        Problems([("Project", project), ("Environment", environment), ("AppName", name)]);
+
+    /// <summary>As <see cref="Validate"/>, for the project and environment alone (each app has its resource's name).</summary>
+    internal static IReadOnlyList<string> ValidatePlace(string project, string environment) =>
+        Problems([("Project", project), ("Environment", environment)]);
+
+    private static List<string> Problems(IEnumerable<(string Setting, string Value)> names)
     {
         var problems = new List<string>();
-        foreach (var (setting, value) in new[] { ("Project", project), ("Environment", environment), ("AppName", name) })
+        foreach (var (setting, value) in names)
         {
             if (!IsValidName(value))
                 problems.Add(
