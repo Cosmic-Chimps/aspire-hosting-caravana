@@ -63,3 +63,5 @@ internal sealed class CaravanaMemoryAnnotation : CaravanaServiceAnnotation
 }
 
 internal sealed class CaravanaExcludeAnnotation : CaravanaServiceAnnotation;
+
+internal sealed class CaravanaSkipRedeployAnnotation : CaravanaServiceAnnotation;

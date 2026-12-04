@@ -156,4 +156,57 @@ public class LayoutSettingsTests
         Assert.Equal("storefront", caravana.Resource.AppName);
         Assert.DoesNotContain("ignored", log.All);
     }
+
+    [Fact]
+    public async Task WithCaravanaSkipRedeploy_BecomesAServiceSetting_InThePerResourceLayout()
+    {
+        var builder = DistributedApplication.CreateBuilder(["--operation", "publish"]);
+        var caravana = builder.PublishToCaravana("shop", s => s.Layout = CaravanaLayout.AppPerResource);
+        builder.AddContainer("Postgres", "postgres").WithCaravanaSkipRedeploy(caravana);
+        builder.AddContainer("web", "nginx");
+
+        var settings = await CaravanaDeployer.CollectSettingsAsync(caravana.Resource, Ct);
+
+        // The name is the Compose service name: the resource's name in lower case.
+        Assert.True(settings["postgres"].SkipRedeploy);
+        Assert.False(settings["postgres"].Exclude);
+        Assert.DoesNotContain("web", settings.Keys);
+    }
+
+    [Fact]
+    public async Task WithCaravanaSkipRedeploy_IsRefusedInTheComposeLayout_NamingTheResource()
+    {
+        var builder = DistributedApplication.CreateBuilder(["--operation", "publish"]);
+        var caravana = builder.PublishToCaravana("shop");
+        builder.AddContainer("postgres", "postgres").WithCaravanaSkipRedeploy(caravana);
+
+        var ex = await Assert.ThrowsAsync<CaravanaDeployException>(() => CaravanaDeployer.CollectSettingsAsync(caravana.Resource, Ct));
+
+        Assert.Contains("'postgres'", ex.Message);
+        Assert.Contains("AppPerResource", ex.Message);
+        Assert.Contains("Nothing was sent", ex.Message);
+    }
+
+    [Fact]
+    public async Task WithCaravanaExclude_IsStillAllowedInBothLayouts()
+    {
+        foreach (var layout in new[] { CaravanaLayout.Compose, CaravanaLayout.AppPerResource })
+        {
+            var builder = DistributedApplication.CreateBuilder(["--operation", "publish"]);
+            var caravana = builder.PublishToCaravana("shop", s => s.Layout = layout);
+            builder.AddContainer("postgres", "postgres").WithCaravanaExclude(caravana);
+
+            var settings = await CaravanaDeployer.CollectSettingsAsync(caravana.Resource, Ct);
+
+            Assert.True(settings["postgres"].Exclude);
+        }
+    }
+
+    [Fact]
+    public void WithCaravanaSkipRedeploy_RefusesANullCaravana()
+    {
+        var builder = DistributedApplication.CreateBuilder(["--operation", "publish"]);
+
+        Assert.Throws<ArgumentNullException>(() => builder.AddContainer("postgres", "postgres").WithCaravanaSkipRedeploy(null!));
+    }
 }

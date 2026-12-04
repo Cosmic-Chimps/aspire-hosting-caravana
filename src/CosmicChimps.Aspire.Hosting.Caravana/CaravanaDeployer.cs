@@ -317,7 +317,20 @@ internal static class CaravanaDeployer
                 case CaravanaExcludeAnnotation:
                     s.Exclude = true;
                     break;
+                case CaravanaSkipRedeployAnnotation:
+                    s.SkipRedeploy = true;
+                    break;
             }
+        }
+        if (resource.Layout == CaravanaLayout.Compose)
+        {
+            foreach (var (name, s) in settings)
+                if (s.SkipRedeploy)
+                    throw new CaravanaDeployException(
+                        $"'{name}' has WithCaravanaSkipRedeploy, which applies only to Layout = AppPerResource: one Compose app "
+                            + "can't skip one of its services. Nothing was sent. Use WithCaravanaExclude to leave the service out "
+                            + "of the app, or switch the layout."
+                    );
         }
         // A scheduled restore is part of the service's backup policy in Caravana, so it needs one.
         foreach (var (name, s) in settings)

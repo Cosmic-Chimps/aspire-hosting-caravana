@@ -27,6 +27,9 @@ internal sealed record CaravanaServiceSettings
     internal int? MaxMB { get; set; }
 
     internal bool Exclude { get; set; }
+
+    /// <summary>Send nothing for this resource's app when it exists (<c>AppPerResource</c> only).</summary>
+    internal bool SkipRedeploy { get; set; }
 }
 
 /// <summary>
