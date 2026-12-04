@@ -47,7 +47,9 @@ internal sealed record TransformInput(
     IReadOnlyDictionary<string, string> SecretValues,
     bool DeployDashboard,
     IReadOnlyDictionary<string, CaravanaServiceSettings> Services,
-    IReadOnlyList<ProviderSecret>? ProviderSecrets = null
+    IReadOnlyList<ProviderSecret>? ProviderSecrets = null,
+    // True with Layout = AppPerResource: no "still refers to the excluded service" warning, see Transform.
+    bool AppPerResource = false
 );
 
 internal sealed record TransformResult(
@@ -174,7 +176,9 @@ internal static partial class CaravanaComposeTransformer
             if (dashboardName is not null && dropped.Contains(dashboardName))
                 DropEnvironmentReferences(node, dashboardName);
         }
-        foreach (var excluded in excludedByOwner)
+        // With one app per resource an excluded resource is a separate app that may well exist, and the
+        // deploy flow checks that: a reference to it in another service's settings is expected there.
+        foreach (var excluded in input.AppPerResource ? [] : excludedByOwner)
         {
             foreach (var (svcName, node) in services.Children.Select(kv => (Name(kv.Key), kv.Value)))
             {

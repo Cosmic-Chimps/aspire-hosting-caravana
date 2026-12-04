@@ -7,7 +7,7 @@ passing. Tests go in the same commit as the code they cover.
   AppHost name with `AppPerResource`; validation (`AppName` is an error, `DisplayName` a warning). Tests.
 - [X] P002 `WithCaravanaSkipRedeploy` + annotation + `CaravanaServiceSettings.SkipRedeploy`; the Compose
   layout refuses it. XML docs on `WithCaravanaExclude` per layout. Tests.
-- [ ] P003 `TransformInput.AppPerResource` (no excluded-reference warning when true). Tests.
+- [X] P003 `TransformInput.AppPerResource` (no excluded-reference warning when true). Tests.
 - [ ] P004 `CaravanaComposeSplitter.Split` + `Waves` (pure). Tests on both fixtures.
 - [ ] P005 API client: `AppInfo.Services` / `Conflicts` (optional parsing), `ListAppsAsync`. Tests with the
   fake handler.
