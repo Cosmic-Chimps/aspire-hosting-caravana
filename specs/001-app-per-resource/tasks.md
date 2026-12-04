@@ -14,7 +14,7 @@ passing. Tests go in the same commit as the code they cover.
 - [X] P006 Refactor `CaravanaDeployFlow` into `CheckServerAsync` / `EnsurePlaceAsync` / `DeployAndWaitAsync`
   with no behaviour change; `CaravanaVersions.MinForAppPerResource = 0.25.2`. Existing `DeployFlowTests`
   are untouched and green.
-- [ ] P007 `CaravanaPerResourceFlow` (refusal, list, waves, skip/exclude, stale, conflicts, summary,
+- [X] P007 `CaravanaPerResourceFlow` (refusal, list, waves, skip/exclude, stale, conflicts, summary,
   `Wait = false`). Tests per the plan.
 - [ ] P008 `CaravanaDeployer` branch on layout; name and length validation; completion text. Tests.
 - [ ] P009 README section, CHANGELOG `### Added`, and a commented line in the example AppHost.

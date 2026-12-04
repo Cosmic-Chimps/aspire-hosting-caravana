@@ -37,7 +37,9 @@ internal sealed record DeploymentInfo(
     IReadOnlyList<WarningInfo> Warnings,
     string? Trigger = null,
     int? JobVersion = null,
-    OriginInfo? Origin = null
+    OriginInfo? Origin = null,
+    // Which services the deploy replaced; null when the answer doesn't say (the field is optional here).
+    IReadOnlyList<string>? ReplacedServices = null
 )
 {
     internal bool IsFinal => Status is "healthy" or "failed" or "reverted" or "superseded";
@@ -315,8 +317,16 @@ internal sealed class CaravanaApiClient(HttpClient http, string token, SecretRed
             warnings,
             root.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.String ? trigger.GetString() : null,
             root.TryGetProperty("jobVersion", out var version) && version.TryGetInt32(out var v) ? v : null,
-            ParseOrigin(root)
+            ParseOrigin(root),
+            ParseReplacedServices(root)
         );
+    }
+
+    private static List<string>? ParseReplacedServices(JsonElement root)
+    {
+        if (!root.TryGetProperty("replacedServices", out var list) || list.ValueKind != JsonValueKind.Array)
+            return null;
+        return list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList();
     }
 
     private static OriginInfo? ParseOrigin(JsonElement root)
