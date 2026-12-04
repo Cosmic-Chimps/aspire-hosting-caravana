@@ -11,7 +11,7 @@ passing. Tests go in the same commit as the code they cover.
 - [X] P004 `CaravanaComposeSplitter.Split` + `Waves` (pure). Tests on both fixtures.
 - [X] P005 API client: `AppInfo.Services` / `Conflicts` (optional parsing), `ListAppsAsync`. Tests with the
   fake handler.
-- [ ] P006 Refactor `CaravanaDeployFlow` into `CheckServerAsync` / `EnsurePlaceAsync` / `DeployAndWaitAsync`
+- [X] P006 Refactor `CaravanaDeployFlow` into `CheckServerAsync` / `EnsurePlaceAsync` / `DeployAndWaitAsync`
   with no behaviour change; `CaravanaVersions.MinForAppPerResource = 0.25.2`. Existing `DeployFlowTests`
   are untouched and green.
 - [ ] P007 `CaravanaPerResourceFlow` (refusal, list, waves, skip/exclude, stale, conflicts, summary,

@@ -30,12 +30,22 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
 
     internal async Task<DeploymentInfo> RunAsync(DeployPlan plan, CancellationToken ct)
     {
-        var appId = CaravanaPlace.AppId(plan.Project, plan.Environment, plan.AppName);
-
         // Before anything is written: an older Caravana ignores fields it doesn't know.
-        await CheckServerAsync(plan, ct);
+        await CheckServerAsync(null, null, null, [plan.Body], ct);
 
-        var placeIsGuaranteed = await EnsurePlaceAsync(plan, ct);
+        var placeIsGuaranteed = await EnsurePlaceAsync(plan.Project, plan.Environment, ct);
+
+        return await DeployAndWaitAsync(plan, placeIsGuaranteed, ct);
+    }
+
+    /// <summary>
+    /// Creates or updates the app from the plan's Compose request and, when the plan says so, waits for the
+    /// deployment (following a superseded one). The project and environment must exist: see
+    /// <see cref="EnsurePlaceAsync"/>, whose answer is <paramref name="placeIsGuaranteed"/>.
+    /// </summary>
+    internal async Task<DeploymentInfo> DeployAndWaitAsync(DeployPlan plan, bool placeIsGuaranteed, CancellationToken ct)
+    {
+        var appId = CaravanaPlace.AppId(plan.Project, plan.Environment, plan.AppName);
 
         var accepted = await DeployAsync(plan, appId, placeIsGuaranteed, ct);
         logger.LogInformation(
@@ -83,13 +93,33 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
     /// A request with secret references or templates needs a Caravana that reads them: its API answers
     /// 200 to an unknown field and drops it, which would leave the secret with no value. So the version is
     /// read first (from <c>GET /v1/health</c>, no token needed) and the deploy refused when it is too old.
-    /// A <c>dev</c> build can't be told: it is allowed, with a warning.
+    /// A <c>dev</c> build can't be told: it is allowed, with a warning. The check takes the strictest of what
+    /// the <paramref name="bodies"/> need and of the caller's own need (<paramref name="extraMinimum"/>,
+    /// described by <paramref name="extraWhat"/> and the harm named in <paramref name="extraConsequence"/>); it
+    /// reads nothing when nothing needs a version.
     /// </summary>
-    private async Task CheckServerAsync(DeployPlan plan, CancellationToken ct)
+    internal async Task CheckServerAsync(
+        Version? extraMinimum,
+        string? extraWhat,
+        string? extraConsequence,
+        IEnumerable<ComposeRequest> bodies,
+        CancellationToken ct
+    )
     {
-        var (minimum, what) = RequiredVersion(plan.Body);
-        if (minimum is null)
+        const string IgnoredSecret = "An older Caravana would ignore it and leave the secret without a value.";
+
+        var needs = new List<(Version Minimum, string What, string Consequence)>();
+        foreach (var body in bodies)
+        {
+            if (RequiredVersion(body) is ({ } bodyMinimum, var bodyWhat))
+                needs.Add((bodyMinimum, bodyWhat, IgnoredSecret));
+        }
+        if (extraMinimum is not null)
+            needs.Add((extraMinimum, extraWhat ?? "this", extraConsequence ?? "An older Caravana would not understand it."));
+        if (needs.Count == 0)
             return;
+
+        var (minimum, what, consequence) = needs.MaxBy(n => n.Minimum);
 
         string? running;
         try
@@ -118,7 +148,7 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
         if (!CaravanaVersions.IsAtLeast(running, minimum))
             throw new CaravanaDeployException(
                 $"This deploy sends {what}, which needs Caravana {minimum} or later; this one is {redactor.Redact(running)}. "
-                    + "An older Caravana would ignore it and leave the secret without a value. Nothing was sent: update Caravana first."
+                    + $"{consequence} Nothing was sent: update Caravana first."
             );
     }
 
@@ -258,29 +288,29 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
     /// (403): then they are assumed to exist, and the answer to the deploy says if they don't.
     /// </summary>
     /// <returns>True when the project and environment are known to exist.</returns>
-    private async Task<bool> EnsurePlaceAsync(DeployPlan plan, CancellationToken ct)
+    internal async Task<bool> EnsurePlaceAsync(string project, string environment, CancellationToken ct)
     {
-        if (plan.Project == CaravanaPlace.DefaultProject && plan.Environment == CaravanaPlace.DefaultEnvironment)
+        if (project == CaravanaPlace.DefaultProject && environment == CaravanaPlace.DefaultEnvironment)
             return true; // every installation has them
 
         try
         {
-            var project = await api.GetProjectAsync(plan.Project, ct);
-            if (project is null)
+            var existing = await api.GetProjectAsync(project, ct);
+            if (existing is null)
             {
-                logger.LogInformation("Creating project '{Project}'", plan.Project);
-                await api.CreateProjectAsync(plan.Project, null, ct);
+                logger.LogInformation("Creating project '{Project}'", project);
+                await api.CreateProjectAsync(project, null, ct);
                 // A new project starts with `production`.
-                if (plan.Environment != CaravanaPlace.DefaultEnvironment)
+                if (environment != CaravanaPlace.DefaultEnvironment)
                 {
-                    logger.LogInformation("Creating environment '{Environment}'", plan.Environment);
-                    await api.CreateEnvironmentAsync(plan.Project, plan.Environment, ct);
+                    logger.LogInformation("Creating environment '{Environment}'", environment);
+                    await api.CreateEnvironmentAsync(project, environment, ct);
                 }
             }
-            else if (!project.Environments.Contains(plan.Environment))
+            else if (!existing.Environments.Contains(environment))
             {
-                logger.LogInformation("Creating environment '{Environment}' in project '{Project}'", plan.Environment, plan.Project);
-                await api.CreateEnvironmentAsync(plan.Project, plan.Environment, ct);
+                logger.LogInformation("Creating environment '{Environment}' in project '{Project}'", environment, project);
+                await api.CreateEnvironmentAsync(project, environment, ct);
             }
             return true;
         }
@@ -289,14 +319,14 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
             logger.LogInformation(
                 "The token can't read or create projects (a deploy token?). Assuming project '{Project}' and "
                     + "environment '{Environment}' exist.",
-                plan.Project,
-                plan.Environment
+                project,
+                environment
             );
             return false;
         }
         catch (CaravanaApiException ex)
         {
-            throw new CaravanaDeployException($"Could not prepare project '{plan.Project}' and environment '{plan.Environment}': {ex.Describe()}");
+            throw new CaravanaDeployException($"Could not prepare project '{project}' and environment '{environment}': {ex.Describe()}");
         }
     }
 
