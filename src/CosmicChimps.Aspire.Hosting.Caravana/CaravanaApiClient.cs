@@ -43,7 +43,21 @@ internal sealed record DeploymentInfo(
     internal bool IsFinal => Status is "healthy" or "failed" or "reverted" or "superseded";
 }
 
-internal sealed record AppInfo(string Revision);
+/// <summary>
+/// A name two apps both answer to, as <c>addresses[].conflicts[]</c> of an app says: <see cref="Service"/> of this
+/// app and <see cref="OtherService"/> of <see cref="OtherApp"/> both answer to <see cref="Name"/>.
+/// </summary>
+internal sealed record NameConflict(string Service, string Name, string OtherApp, string OtherService);
+
+/// <summary>The parts of a Caravana <c>AppRecord</c> the publisher uses. Everything but the revision is optional in the answer.</summary>
+internal sealed record AppInfo(string Revision)
+{
+    /// <summary>The names of the app's services (<c>app.services[].name</c>); empty when the answer has none.</summary>
+    internal IReadOnlyList<string> Services { get; init; } = [];
+
+    /// <summary>The names the app shares with another app of its project and environment; empty when none or not said.</summary>
+    internal IReadOnlyList<NameConflict> Conflicts { get; init; } = [];
+}
 
 internal sealed record ProjectInfo(IReadOnlyList<string> Environments);
 
@@ -127,7 +141,82 @@ internal sealed class CaravanaApiClient(HttpClient http, string token, SecretRed
         revision ??= response.Headers.ETag?.Tag.Trim('"');
         if (string.IsNullOrEmpty(revision))
             throw new CaravanaApiException((int)response.StatusCode, null, "Caravana's answer for the app has no revision.", null);
-        return new AppInfo(revision);
+        return new AppInfo(revision) { Services = ParseServices(doc.RootElement), Conflicts = ParseConflicts(doc.RootElement) };
+    }
+
+    private static List<string> ParseServices(JsonElement root)
+    {
+        var names = new List<string>();
+        if (
+            root.TryGetProperty("app", out var app)
+            && app.ValueKind == JsonValueKind.Object
+            && app.TryGetProperty("services", out var services)
+            && services.ValueKind == JsonValueKind.Array
+        )
+        {
+            foreach (var service in services.EnumerateArray())
+            {
+                if (service.ValueKind == JsonValueKind.Object && Text(service, "name") is { } name)
+                    names.Add(name);
+            }
+        }
+        return names;
+    }
+
+    private static List<NameConflict> ParseConflicts(JsonElement root)
+    {
+        var conflicts = new List<NameConflict>();
+        if (!root.TryGetProperty("addresses", out var addresses) || addresses.ValueKind != JsonValueKind.Array)
+            return conflicts;
+
+        foreach (var address in addresses.EnumerateArray())
+        {
+            if (
+                address.ValueKind != JsonValueKind.Object
+                || Text(address, "service") is not { } service
+                || !address.TryGetProperty("conflicts", out var list)
+                || list.ValueKind != JsonValueKind.Array
+            )
+                continue;
+
+            foreach (var conflict in list.EnumerateArray())
+            {
+                if (conflict.ValueKind == JsonValueKind.Object && Text(conflict, "name") is { } name)
+                    conflicts.Add(new NameConflict(service, name, Text(conflict, "app") ?? "", Text(conflict, "service") ?? ""));
+            }
+        }
+        return conflicts;
+    }
+
+    private static string? Text(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>
+    /// <c>GET /v1/apps?project=&amp;environment=</c>: the names of the apps in a project and environment
+    /// (<c>apps[].appName</c>).
+    /// </summary>
+    internal async Task<IReadOnlyList<string>> ListAppsAsync(string project, string environment, CancellationToken ct)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Get,
+            $"/v1/apps?project={Uri.EscapeDataString(project)}&environment={Uri.EscapeDataString(environment)}",
+            null,
+            NoHeaders,
+            ct
+        );
+        await EnsureSuccessAsync(response, ct);
+        using var doc = await ReadJsonAsync(response, ct);
+
+        var names = new List<string>();
+        if (doc.RootElement.TryGetProperty("apps", out var apps) && apps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var app in apps.EnumerateArray())
+            {
+                if (app.ValueKind == JsonValueKind.Object && Text(app, "appName") is { } name)
+                    names.Add(name);
+            }
+        }
+        return names;
     }
 
     /// <summary>
