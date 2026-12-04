@@ -16,6 +16,6 @@ passing. Tests go in the same commit as the code they cover.
   are untouched and green.
 - [X] P007 `CaravanaPerResourceFlow` (refusal, list, waves, skip/exclude, stale, conflicts, summary,
   `Wait = false`). Tests per the plan.
-- [ ] P008 `CaravanaDeployer` branch on layout; name and length validation; completion text. Tests.
+- [X] P008 `CaravanaDeployer` branch on layout; name and length validation; completion text. Tests.
 - [ ] P009 README section, CHANGELOG `### Added`, and a commented line in the example AppHost.
 - [ ] P010 End to end against the lab's Caravana (main session): SC-001 to SC-003.

@@ -10,7 +10,8 @@ public static partial class CaravanaResourceExtensions
 {
     /// <summary>
     /// Makes <c>aspire deploy</c> publish the AppHost to Caravana as one app: each resource a
-    /// service, after Aspire has built and pushed the images.
+    /// service, after Aspire has built and pushed the images. With <see cref="CaravanaSettings.Layout"/> set to
+    /// <see cref="CaravanaLayout.AppPerResource"/> it deploys each resource as an app of its own instead.
     /// </summary>
     /// <param name="builder">The distributed application builder.</param>
     /// <param name="name">Names the Caravana resource and the Compose environment; the app's name unless

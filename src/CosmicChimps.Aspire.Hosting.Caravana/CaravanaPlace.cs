@@ -9,6 +9,9 @@ namespace CosmicChimps.Aspire.Hosting.Caravana;
 /// </summary>
 internal static partial class CaravanaPlace
 {
+    /// <summary>Caravana's limit: the app ID, a dash and the name of the app's service together.</summary>
+    internal const int MaxAppAndServiceLength = 63;
+
     internal const string DefaultProject = "default";
     internal const string DefaultEnvironment = "production";
     private const string Separator = "--";
