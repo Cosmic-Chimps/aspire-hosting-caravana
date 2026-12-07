@@ -12,6 +12,8 @@ release renames it.
 
 ## Unreleased
 
+## 17.0.2 - 2026-12-07
+
 ### Added
 - `Layout = CaravanaLayout.AppPerResource` in `PublishToCaravana` deploys each Aspire resource as a Caravana app of
   its own, in one project (by default named after the AppHost), instead of one Compose app. Each app has one service
