@@ -20,8 +20,8 @@ alone and update only the web app: see [One app per resource](#one-app-per-resou
 - Caravana 0.9.0 or later (its API 0.21 accepts what Aspire writes: a network and volumes with
   `driver`, and `entrypoint`).
 - A container registry both `aspire deploy` can push to and Caravana can pull from.
-- For `Layout = CaravanaLayout.AppPerResource`: Caravana 0.25.2 or later, and a token from a person with the
-  `maintain` role on the project. See [One app per resource](#one-app-per-resource).
+- For `Layout = CaravanaLayout.AppPerResource`: Caravana 0.25.2 or later, and a token that covers the whole
+  project: a project deploy token (Caravana 0.27.0 or later). See [One app per resource](#one-app-per-resource).
 - For `AsCaravanaProviderSecret`: Caravana 0.21.0 or later with a secret provider set up, and the release
   with secret templates (API 0.59.0) when a parameter is used inside a longer value. See
   [Secrets from a Caravana secret provider](#secrets-from-a-caravana-secret-provider).
@@ -147,7 +147,7 @@ database alone and update only the web app.
 var caravana = builder.PublishToCaravana("shop", s =>
 {
     s.Url = caravanaUrl.AsCaravanaValue();
-    s.Token = caravanaToken.AsCaravanaValue();   // a full token of a person with `maintain` on the project
+    s.Token = caravanaToken.AsCaravanaValue();   // a project deploy token (Caravana 0.27.0 or later)
     s.Layout = CaravanaLayout.AppPerResource;
     // s.Project defaults to "shop", the name given to PublishToCaravana
 });
@@ -203,18 +203,21 @@ if (!builder.Configuration.GetValue("Deploy:Postgres", true))
 
 ### The token
 
-Every Caravana API token acts as the person who made it and is checked against that person's role in each
-project and environment. For this layout:
+Use a **project deploy token** (Caravana 0.27.0 or later). In Caravana, make a "Deploy only" token for the
+project and leave the app empty (`scope: {project}`, or `{project, environment}` for one environment). It
+can read, create and deploy every app of that project, including apps added later, and nothing else: it
+can't delete or stop apps, open a terminal, run commands, or change the project's settings. Tokens made
+before 0.27.0 cover one app only, and so does a token made with an app name; neither fits this layout.
 
-1. In Caravana, make a person for CI and give it the role `maintain` on the project only (or on one environment
-   of it).
-2. Sign in as that person and make a full API token. It can list, create and deploy that project's apps and
-   nothing outside it.
-
-A **deploy token** covers one app only, so it doesn't fit: Caravana refuses the second app, and the step's message
-says that this layout needs a token from a person with `maintain` on the project. Creating a project or an
-environment that doesn't exist yet needs an owner or an admin: create them once yourself, and the CI person only
-deploys.
+- **Create the project and environment once yourself.** A deploy token can't create them, so the first deploy
+  fails asking you to create project `<name>` and its environment.
+- **A token for one environment** may only use the secret references (`AsCaravanaProviderSecret`, and those
+  inside templates) that the apps of that environment already have. The first deploy that brings a new
+  reference into an environment needs a token for the whole project, or your own token. After that, the
+  environment's token deploys it. The step says so when Caravana refuses (`403 not_allowed`).
+- **Before Caravana 0.27.0**, make a person for CI in Caravana with the role `maintain` on the project only,
+  and use a full API token of that person's. It can do more than deploy: delete and stop the project's apps,
+  for example.
 
 ### Switching from one Compose app
 
@@ -317,12 +320,13 @@ unique, so the same AppHost gives the same volume on every run. On the host it i
 ## Tokens
 
 - A **full token** can create the project and environment when they don't exist.
-- A **deploy token** (made with a scope in Caravana) can only deploy one app name of one project. It can't
+- A **deploy token** (made with a scope in Caravana) can only deploy the apps in its scope: one app name of
+  one project, or, from Caravana 0.27.0, every app of the project or of one of its environments. It can't
   read or create projects, so create the project and environment first. The publisher notices (403),
   carries on, and if Caravana then says the project or environment doesn't exist, tells you to create
   them or use a full token.
-- With `Layout = AppPerResource` a deploy token doesn't fit (it covers one app): use a full token made by a
-  person with `maintain` on the project. See [The token](#the-token).
+- With `Layout = AppPerResource`, use a deploy token for the whole project (Caravana 0.27.0 or later). A
+  token for one app can't make the other apps. See [The token](#the-token).
 
 ## GitHub Actions
 

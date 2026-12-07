@@ -18,8 +18,10 @@ release renames it.
   named after the resource and its own deployments, status, rollback and promotion; the apps reach each other by the
   names Aspire wrote. They are deployed in `depends_on` waves, independent apps at the same time, and a failure stops
   the apps that come after it. An app the AppHost no longer has is warned about and never deleted. It needs Caravana
-  0.25.2 or later and a full token made by a person with the `maintain` role on the project (a deploy token covers one
-  app, so it doesn't fit). The Compose layout stays the default and doesn't change. See "One app per resource" in
+  0.25.2 or later and a token that covers the whole project: a project deploy token, which Caravana 0.27.0 added (a
+  token for one app can't make the other apps). A token for one environment that brings a new secret reference into
+  it is refused by Caravana, and the step says to deploy that reference once with a token for the whole project. The
+  Compose layout stays the default and doesn't change. See "One app per resource" in
   the README.
 - `WithCaravanaSkipRedeploy(caravana)`: with `AppPerResource`, creates the resource's app if it doesn't exist and sends
   nothing for it if it does, so a moved upstream tag can't replace Postgres or Redis. The Compose layout refuses it.

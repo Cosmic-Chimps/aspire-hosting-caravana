@@ -10,7 +10,8 @@ public enum CaravanaLayout
     /// One Caravana app per Aspire resource, each with one service named after the resource, all in one
     /// project (by default named after the AppHost). Lets a deploy leave a resource alone
     /// (<c>WithCaravanaSkipRedeploy</c>) and gives each resource its own deployments and history. Needs
-    /// Caravana 0.25.2 or later and an API token from a person with the <c>maintain</c> role on the project.
+    /// Caravana 0.25.2 or later and a token that covers the whole project: a project deploy token (Caravana
+    /// 0.27.0 or later).
     /// </summary>
     AppPerResource,
 }

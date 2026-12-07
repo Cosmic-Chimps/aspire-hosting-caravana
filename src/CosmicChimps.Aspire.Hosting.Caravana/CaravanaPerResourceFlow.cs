@@ -86,8 +86,8 @@ internal sealed record PerResourceResult(IReadOnlyList<AppOutcome> Outcomes, boo
 internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedactor redactor, ILogger logger)
 {
     private const string TokenHint =
-        "This layout needs an API token made by a person with the maintain role on the project (a deploy token "
-        + "covers one app only). See \"One app per resource\" in the README.";
+        "This layout needs a token that covers the whole project: a project deploy token (Caravana 0.27.0 or later; a "
+        + "token for one app can't make the other apps). See \"The token\" in the README.";
 
     private readonly CaravanaDeployFlow _flow = new(api, redactor, logger);
 

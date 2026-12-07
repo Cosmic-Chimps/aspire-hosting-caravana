@@ -502,7 +502,7 @@ public class PerResourceFlowTests
 
         var ex = await Assert.ThrowsAsync<CaravanaDeployException>(() => flow.RunAsync(Plan([App("cache")]), Ct));
 
-        Assert.Contains("maintain", ex.Message);
+        Assert.Contains("project deploy token", ex.Message);
         Assert.Contains("deploy token", ex.Message);
     }
 
@@ -515,7 +515,7 @@ public class PerResourceFlowTests
 
         var ex = await Assert.ThrowsAsync<CaravanaDeployException>(() => flow.RunAsync(Plan([App("web")]), Ct));
 
-        Assert.Contains("maintain", ex.Message);
+        Assert.Contains("project deploy token", ex.Message);
         Assert.Empty(Posts(handler));
     }
 

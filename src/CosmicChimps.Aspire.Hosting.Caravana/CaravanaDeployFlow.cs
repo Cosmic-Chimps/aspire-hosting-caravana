@@ -378,6 +378,11 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
             case "image_not_found" or "registry_auth_failed":
                 return $"{text}. If the image is private, Caravana needs credentials for that registry "
                     + "(Settings > Registries).";
+            case "not_allowed" when IsSecretReferenceField(ex.Field):
+                return $"{text}. A deploy token for one environment may only use the secret references that apps of "
+                    + $"environment '{plan.Environment}' already have. Deploy once with a token for the whole project "
+                    + $"'{plan.Project}' (or your own token) to bring this reference in; after that the environment's "
+                    + "token can deploy it.";
             case "no_backup_destination":
                 return $"{text}. A service has a backup policy, but Caravana has no backup destination "
                     + "(Settings > Backup destination).";
@@ -385,6 +390,15 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
                 return text;
         }
     }
+
+    /// <summary>
+    /// <c>services[0].secrets[1].from</c> or <c>services[0].secrets[1].refs.pw</c>: the field Caravana 0.27.0 names
+    /// when a token for one environment brings a secret reference that environment's apps don't have yet.
+    /// </summary>
+    internal static bool IsSecretReferenceField(string? field) =>
+        field is not null
+        && field.Contains(".secrets[", StringComparison.Ordinal)
+        && (field.EndsWith(".from", StringComparison.Ordinal) || field.Contains(".refs.", StringComparison.Ordinal));
 
     private void LogWarnings(DeploymentInfo deployment)
     {
