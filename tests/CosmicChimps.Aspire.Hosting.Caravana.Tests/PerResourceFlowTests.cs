@@ -42,6 +42,9 @@ public class PerResourceFlowTests
         /// <summary>App IDs the token may not read (403).</summary>
         internal HashSet<string> ForbiddenApps { get; } = [];
 
+        /// <summary>The error code of that 403: <c>token_scope</c> for a deploy token outside its scope.</summary>
+        internal string ForbiddenCode { get; set; } = "token_scope";
+
         internal int? ListStatus { get; set; }
         internal int? ProjectStatus { get; set; }
         internal bool ProjectExists { get; set; } = true;
@@ -80,7 +83,7 @@ public class PerResourceFlowTests
             if (segments is ["v1", "apps", var id])
             {
                 if (ForbiddenApps.Contains(id))
-                    return FakeHandler.Error(HttpStatusCode.Forbidden, "token_scope", "outside the token's scope");
+                    return FakeHandler.Error(HttpStatusCode.Forbidden, ForbiddenCode, "the token can't read this app");
                 if (!Apps.TryGetValue(id, out var services))
                     return FakeHandler.Error(HttpStatusCode.NotFound, "not_found", "no such app");
                 var names = string.Join(",", services.Select(s => $$"""{"name":"{{s}}"}"""));
@@ -427,10 +430,28 @@ public class PerResourceFlowTests
     }
 
     [Fact]
-    public async Task AComposeAppOutsideTheTokensScope_IsWarnedAbout_AndTheDeployGoesOn()
+    public async Task AComposeAppOutsideAProjectTokensScope_IsInformation_AndTheDeployGoesOn()
     {
-        // The Compose layout's app is in project `default`; a token for project `shop` alone can't read it.
+        // The Compose layout's app is in project `default`; a project deploy token for `shop` can't read it
+        // (403 token_scope). Every CI run hits this, so it is no warning.
         var lab = new Lab();
+        lab.ForbiddenApps.Add("shop");
+        var handler = lab.Handler();
+        var (flow, log) = NewFlow(handler);
+
+        var result = await flow.RunAsync(Plan([App("web")]), Ct);
+
+        Assert.Equal(["web"], Posts(handler));
+        Assert.Contains(log.Messages, m => m.StartsWith("Information:") && m.Contains("Could not check app 'shop'"));
+        Assert.DoesNotContain(log.Messages, m => m.StartsWith("Warning:"));
+        Assert.False(result.HasWarnings);
+    }
+
+    [Fact]
+    public async Task AComposeAppAPersonCantRead_IsWarnedAbout_AndTheDeployGoesOn()
+    {
+        // Any other 403 (a person's token without the right): the check really couldn't run.
+        var lab = new Lab { ForbiddenCode = "not_allowed" };
         lab.ForbiddenApps.Add("shop");
         var handler = lab.Handler();
         var (flow, log) = NewFlow(handler);

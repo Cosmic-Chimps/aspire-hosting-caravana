@@ -243,8 +243,11 @@ internal sealed class CaravanaPerResourceFlow(CaravanaApiClient api, SecretRedac
         {
             // The Compose layout's app is usually in project `default`, outside a token limited to this
             // project (a project deploy token, or a person with a role on this project only). Such a token
-            // can't check it, and the deploy can't touch it either: say so, and go on.
-            logger.LogWarning(
+            // can't check it, and the deploy can't touch it either: say so, and go on. `token_scope` is a deploy
+            // token outside its scope, which every CI run with a project deploy token hits: information, not a
+            // warning. Any other 403 (a person without the right) means the check really couldn't run.
+            logger.Log(
+                ex.Code == "token_scope" ? LogLevel.Information : LogLevel.Warning,
                 "Could not check app '{AppId}' (the token can't read it): if an earlier deploy of this AppHost made it as one "
                     + "Compose app, its data stays in it and the new apps start empty. See \"Switching from one Compose app\" "
                     + "in the README.",
