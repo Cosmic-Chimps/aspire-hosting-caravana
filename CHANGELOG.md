@@ -12,6 +12,8 @@ release renames it.
 
 ## Unreleased
 
+## 17.0.3 - 2026-12-07
+
 ### Changed
 - With `Layout = AppPerResource` and a project deploy token, the line saying the step couldn't check for an earlier
   Compose app (in project `default`, outside the token's scope) is information, no longer a warning: every CI run
