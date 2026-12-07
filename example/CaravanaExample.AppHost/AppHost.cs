@@ -23,6 +23,9 @@ var caravana = builder.PublishToCaravana("shop", s =>
     s.Token = caravanaToken.AsCaravanaValue();
     s.Project = "shop";
     s.Environment = "production";
+    // One Caravana app per resource instead of one Compose app (Caravana 0.25.2 or later; see the README,
+    // "One app per resource"). With it, add .WithCaravanaSkipRedeploy(caravana) to `cache` below.
+    // s.Layout = CaravanaLayout.AppPerResource;
 });
 
 // A secret parameter: its value reaches Caravana as a secret, never inside the Compose file.

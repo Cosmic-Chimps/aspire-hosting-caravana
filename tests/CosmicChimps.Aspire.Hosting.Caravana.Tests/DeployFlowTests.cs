@@ -335,6 +335,35 @@ public class DeployFlowTests
         Assert.StartsWith(code + ":", ex.Message);
     }
 
+    [Theory]
+    [InlineData("services[0].secrets[1].from")]
+    [InlineData("services[2].secrets[0].refs.pw")]
+    public async Task ASecretReferenceTheEnvironmentDoesntHave_SaysToDeployItOnceWithAProjectToken(string field)
+    {
+        var handler = Caravana(
+            null,
+            _ => FakeHandler.Error(HttpStatusCode.Forbidden, "not_allowed", "this token may only use references the environment has", field),
+            "healthy"
+        );
+        var (flow, _, _) = NewFlow(handler);
+
+        var ex = await Assert.ThrowsAsync<CaravanaDeployException>(() => flow.RunAsync(Plan(), Ct));
+
+        Assert.StartsWith("not_allowed:", ex.Message);
+        Assert.Contains("a token for the whole project", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("services[0].secrets[1].from", true)]
+    [InlineData("services[0].secrets[1].refs.pw", true)]
+    [InlineData("services[0].domains[0].host", false)]
+    [InlineData("services[0].image", false)]
+    [InlineData(null, false)]
+    public void IsSecretReferenceField_MatchesOnlySecretReferences(string? field, bool expected)
+    {
+        Assert.Equal(expected, CaravanaDeployFlow.IsSecretReferenceField(field));
+    }
+
     // ── waiting ──────────────────────────────────────────────────────────────
 
     [Fact]

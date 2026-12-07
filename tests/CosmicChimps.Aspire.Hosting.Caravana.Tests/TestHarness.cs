@@ -22,7 +22,8 @@ internal sealed class FakeHandler(Func<SeenRequest, HttpResponseMessage> respond
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
         var seen = new SeenRequest(request.Method, request.RequestUri!.PathAndQuery, request, body);
-        Requests.Add(seen);
+        lock (Requests)
+            Requests.Add(seen); // deployments of one wave run at the same time
         return respond(seen);
     }
 
@@ -66,10 +67,21 @@ internal sealed class ListLogger : ILogger
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
-        Messages.Add($"{logLevel}: {formatter(state, exception)}");
-        if (exception is not null)
-            Messages.Add($"{logLevel}: {exception}");
+        // The per-resource flow logs from several deployments at once.
+        lock (Messages)
+        {
+            Messages.Add($"{logLevel}: {formatter(state, exception)}");
+            if (exception is not null)
+                Messages.Add($"{logLevel}: {exception}");
+        }
     }
 
-    internal string All => string.Join("\n", Messages);
+    internal string All
+    {
+        get
+        {
+            lock (Messages)
+                return string.Join("\n", Messages);
+        }
+    }
 }

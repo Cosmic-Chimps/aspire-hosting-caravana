@@ -10,7 +10,8 @@ public static partial class CaravanaResourceExtensions
 {
     /// <summary>
     /// Makes <c>aspire deploy</c> publish the AppHost to Caravana as one app: each resource a
-    /// service, after Aspire has built and pushed the images.
+    /// service, after Aspire has built and pushed the images. With <see cref="CaravanaSettings.Layout"/> set to
+    /// <see cref="CaravanaLayout.AppPerResource"/> it deploys each resource as an app of its own instead.
     /// </summary>
     /// <param name="builder">The distributed application builder.</param>
     /// <param name="name">Names the Caravana resource and the Compose environment; the app's name unless
@@ -48,6 +49,7 @@ public static partial class CaravanaResourceExtensions
             // deploy step runs, defaults included.
             UrlSource = settings.Url,
             TokenSource = settings.Token,
+            Layout = settings.Layout,
             ProjectSource = settings.Project,
             EnvironmentSource = settings.Environment,
             AppNameSource = settings.AppName,
@@ -383,7 +385,15 @@ public static partial class CaravanaResourceExtensions
         return resourceBuilder;
     }
 
-    /// <summary>Leaves this resource out of the Caravana app.</summary>
+    /// <summary>Sends nothing for this resource.</summary>
+    /// <remarks>
+    /// With <see cref="CaravanaLayout.Compose"/>, the resource is left out of the one Caravana app (and its
+    /// <c>depends_on</c> entries with it), so an app that already has it as a service loses it. With
+    /// <see cref="CaravanaLayout.AppPerResource"/>, no deploy is sent for the resource's app, which stays as it
+    /// is; the step warns when no such app exists, since the resources that use it won't reach it. Use it for a
+    /// resource another pipeline owns, or one a CI setting turns off. To leave an app alone only when it
+    /// exists, see <see cref="WithCaravanaSkipRedeploy{T}"/>.
+    /// </remarks>
     public static IResourceBuilder<T> WithCaravanaExclude<T>(
         this IResourceBuilder<T> resourceBuilder,
         IResourceBuilder<CaravanaResource> caravana
@@ -392,6 +402,24 @@ public static partial class CaravanaResourceExtensions
     {
         ArgumentNullException.ThrowIfNull(caravana);
         caravana.Resource.Annotations.Add(new CaravanaExcludeAnnotation { ServiceName = ServiceName(resourceBuilder) });
+        return resourceBuilder;
+    }
+
+    /// <summary>
+    /// With <see cref="CaravanaLayout.AppPerResource"/>, creates this resource's app when it doesn't exist and
+    /// sends nothing for it when it does. Meant for a database or cache, so a moved upstream tag such as
+    /// <c>postgres:17</c> can't replace it on a deploy that changes something else. The apps that wait for it
+    /// don't wait for a deploy of it. Refused with <see cref="CaravanaLayout.Compose"/>, since one app can't
+    /// skip one of its services.
+    /// </summary>
+    public static IResourceBuilder<T> WithCaravanaSkipRedeploy<T>(
+        this IResourceBuilder<T> resourceBuilder,
+        IResourceBuilder<CaravanaResource> caravana
+    )
+        where T : IResource
+    {
+        ArgumentNullException.ThrowIfNull(caravana);
+        caravana.Resource.Annotations.Add(new CaravanaSkipRedeployAnnotation { ServiceName = ServiceName(resourceBuilder) });
         return resourceBuilder;
     }
 

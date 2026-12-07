@@ -22,6 +22,13 @@ internal static class CaravanaVersions
     internal static readonly Version MinForSecretTemplates = new(0, 23, 0);
 
     /// <summary>
+    /// The first release where an app with one service answers to its bare app name from the other apps of its
+    /// project and environment, even a service with no ports: Caravana 0.25.2. Without it the apps of
+    /// <c>Layout = AppPerResource</c> would not reach each other by the names Aspire wrote.
+    /// </summary>
+    internal static readonly Version MinForAppPerResource = new(0, 25, 2);
+
+    /// <summary>
     /// Reads <c>major.minor.patch</c> from the start of a version text (a leading <c>v</c> and anything after
     /// the patch number, such as <c>-rc.1</c>, are ignored). False for <c>dev</c> or anything else.
     /// </summary>

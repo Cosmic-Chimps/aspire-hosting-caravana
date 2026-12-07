@@ -27,6 +27,9 @@ internal sealed record CaravanaServiceSettings
     internal int? MaxMB { get; set; }
 
     internal bool Exclude { get; set; }
+
+    /// <summary>Send nothing for this resource's app when it exists (<c>AppPerResource</c> only).</summary>
+    internal bool SkipRedeploy { get; set; }
 }
 
 /// <summary>
@@ -44,7 +47,9 @@ internal sealed record TransformInput(
     IReadOnlyDictionary<string, string> SecretValues,
     bool DeployDashboard,
     IReadOnlyDictionary<string, CaravanaServiceSettings> Services,
-    IReadOnlyList<ProviderSecret>? ProviderSecrets = null
+    IReadOnlyList<ProviderSecret>? ProviderSecrets = null,
+    // True with Layout = AppPerResource: no "still refers to the excluded service" warning, see Transform.
+    bool AppPerResource = false
 );
 
 internal sealed record TransformResult(
@@ -171,7 +176,9 @@ internal static partial class CaravanaComposeTransformer
             if (dashboardName is not null && dropped.Contains(dashboardName))
                 DropEnvironmentReferences(node, dashboardName);
         }
-        foreach (var excluded in excludedByOwner)
+        // With one app per resource an excluded resource is a separate app that may well exist, and the
+        // deploy flow checks that: a reference to it in another service's settings is expected there.
+        foreach (var excluded in input.AppPerResource ? [] : excludedByOwner)
         {
             foreach (var (svcName, node) in services.Children.Select(kv => (Name(kv.Key), kv.Value)))
             {
@@ -474,9 +481,9 @@ internal static partial class CaravanaComposeTransformer
         return name.Length == 0 ? "volume" : name;
     }
 
-    private sealed record VolumeReference(string Source, Action<string> Rename);
+    internal sealed record VolumeReference(string Source, Action<string> Rename);
 
-    private static IEnumerable<VolumeReference> VolumeReferences(YamlMappingNode service)
+    internal static IEnumerable<VolumeReference> VolumeReferences(YamlMappingNode service)
     {
         if (Get(service, "volumes") is not YamlSequenceNode list)
             yield break;
@@ -788,9 +795,9 @@ internal static partial class CaravanaComposeTransformer
 
     // ── YAML helpers ─────────────────────────────────────────────────────────
 
-    private static string Name(YamlNode node) => (node as YamlScalarNode)?.Value ?? string.Empty;
+    internal static string Name(YamlNode node) => (node as YamlScalarNode)?.Value ?? string.Empty;
 
-    private static YamlNode? Get(YamlMappingNode mapping, string key) =>
+    internal static YamlNode? Get(YamlMappingNode mapping, string key) =>
         mapping.Children.TryGetValue(new YamlScalarNode(key), out var value) ? value : null;
 
     private static void Set(YamlMappingNode mapping, string key, YamlNode value) =>
@@ -799,7 +806,7 @@ internal static partial class CaravanaComposeTransformer
     private static YamlScalarNode Quoted(string value) =>
         new(value) { Style = ScalarStyle.DoubleQuoted };
 
-    private static string Serialize(YamlStream stream)
+    internal static string Serialize(YamlStream stream)
     {
         var sb = new StringBuilder();
         using (var writer = new StringWriter(sb))

@@ -12,6 +12,24 @@ release renames it.
 
 ## Unreleased
 
+### Added
+- `Layout = CaravanaLayout.AppPerResource` in `PublishToCaravana` deploys each Aspire resource as a Caravana app of
+  its own, in one project (by default named after the AppHost), instead of one Compose app. Each app has one service
+  named after the resource and its own deployments, status, rollback and promotion; the apps reach each other by the
+  names Aspire wrote. They are deployed in `depends_on` waves, independent apps at the same time, and a failure stops
+  the apps that come after it. An app the AppHost no longer has is warned about and never deleted. It needs Caravana
+  0.25.2 or later and a token that covers the whole project: a project deploy token, which Caravana 0.27.0 added (a
+  token for one app can't make the other apps). A token for one environment that brings a new secret reference into
+  it is refused by Caravana, and the step says to deploy that reference once with a token for the whole project. The
+  Compose layout stays the default and doesn't change. See "One app per resource" in
+  the README.
+- `WithCaravanaSkipRedeploy(caravana)`: with `AppPerResource`, creates the resource's app if it doesn't exist and sends
+  nothing for it if it does, so a moved upstream tag can't replace Postgres or Redis. The Compose layout refuses it.
+  `WithCaravanaExclude` now sends nothing for the resource with `AppPerResource` and leaves its app as it is.
+- The step refuses `AppPerResource`, before sending anything, while an app with more than one service exists at the ID the
+  Compose layout uses, because its volumes and domains would be left behind. The README's "Switching from one Compose
+  app" says how to migrate.
+
 ## 17.0.1 - 2026-12-03
 
 ### Added

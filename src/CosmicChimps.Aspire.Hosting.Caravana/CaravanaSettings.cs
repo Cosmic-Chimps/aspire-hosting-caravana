@@ -15,16 +15,31 @@ public sealed class CaravanaSettings
     /// </summary>
     public CaravanaValue? Token { get; set; }
 
-    /// <summary>The Caravana project. Defaults to <c>default</c>. Created if missing (full token).</summary>
+    /// <summary>
+    /// How the AppHost is laid out in Caravana. Default <see cref="CaravanaLayout.Compose"/>: one app. With
+    /// <see cref="CaravanaLayout.AppPerResource"/> each resource is its own app.
+    /// </summary>
+    public CaravanaLayout Layout { get; set; } = CaravanaLayout.Compose;
+
+    /// <summary>
+    /// The Caravana project. Defaults to <c>default</c>, or to the name given to <c>PublishToCaravana</c> with
+    /// <see cref="CaravanaLayout.AppPerResource"/>. Created if missing (full token).
+    /// </summary>
     public CaravanaValue? Project { get; set; }
 
     /// <summary>The environment of the project. Defaults to <c>production</c>. Created if missing (full token).</summary>
     public CaravanaValue? Environment { get; set; }
 
-    /// <summary>The app's name in its environment. Defaults to the name given to <c>PublishToCaravana</c>.</summary>
+    /// <summary>
+    /// The app's name in its environment. Defaults to the name given to <c>PublishToCaravana</c>. Not allowed
+    /// with <see cref="CaravanaLayout.AppPerResource"/>, where each app is named after its resource.
+    /// </summary>
     public CaravanaValue? AppName { get; set; }
 
-    /// <summary>The name the console shows. Empty means the app's ID.</summary>
+    /// <summary>
+    /// The name the console shows. Empty means the app's ID. Ignored, with a warning, with
+    /// <see cref="CaravanaLayout.AppPerResource"/>.
+    /// </summary>
     public CaravanaValue? DisplayName { get; set; }
 
     /// <summary>

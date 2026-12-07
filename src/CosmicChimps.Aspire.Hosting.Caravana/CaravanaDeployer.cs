@@ -31,6 +31,12 @@ internal static class CaravanaDeployer
             envValues.Count
         );
 
+        if (resource.Layout == CaravanaLayout.AppPerResource)
+        {
+            await RunPerResourceAsync(resource, ctx, composeYaml, envValues, redactor);
+            return;
+        }
+
         var request = await BuildRequestAsync(resource, ctx.Model.Resources, composeYaml, envValues, logger, redactor, ct);
         var plan = new DeployPlan(
             resource.Project,
@@ -74,10 +80,153 @@ internal static class CaravanaDeployer
     }
 
     /// <summary>
+    /// The step with <see cref="CaravanaLayout.AppPerResource"/>: the same transform, then one app per service.
+    /// Every check that can fail before a write runs first.
+    /// </summary>
+    private static async Task RunPerResourceAsync(
+        CaravanaResource resource,
+        PipelineStepContext ctx,
+        string composeYaml,
+        Dictionary<string, string> envValues,
+        SecretRedactor redactor
+    )
+    {
+        var logger = ctx.Logger;
+        var ct = ctx.CancellationToken;
+
+        var plan = await BuildPerResourcePlanAsync(resource, ctx.Model.Resources, composeYaml, envValues, logger, redactor, ct);
+
+        logger.LogInformation(
+            "Deploying {Apps} apps to Caravana, one per resource, in project '{Project}' and environment '{Environment}' ({Secrets} secrets)",
+            plan.Apps.Count,
+            plan.Project,
+            plan.Environment,
+            plan.Apps.Sum(a => a.Overlay?.Secrets?.Count ?? 0)
+        );
+
+        using var http = new HttpClient { BaseAddress = new Uri(resource.Url.TrimEnd('/') + "/") };
+        var api = new CaravanaApiClient(http, resource.Token, redactor);
+
+        await using var task = await ctx.ReportingStep.CreateTaskAsync($"Deploying to Caravana ({resource.Url})", ct);
+        try
+        {
+            var result = await new CaravanaPerResourceFlow(api, redactor, logger).RunAsync(plan, ct);
+            await task.CompleteAsync(
+                CompletionText(result),
+                result.HasWarnings ? CompletionState.CompletedWithWarning : CompletionState.Completed,
+                ct
+            );
+        }
+        catch (Exception ex) when (ex is CaravanaDeployException or HttpRequestException or TaskCanceledException)
+        {
+            await task.CompleteAsync(redactor.Redact(ex.Message), CompletionState.CompletedWithError, ct);
+            throw ex is CaravanaDeployException ? ex : new CaravanaDeployException($"Could not reach Caravana: {redactor.Redact(ex.Message)}");
+        }
+    }
+
+    /// <summary>
+    /// Transforms what Aspire wrote, splits it into one app per service and checks every name: all that can
+    /// fail before anything is sent to Caravana.
+    /// </summary>
+    internal static async Task<PerResourcePlan> BuildPerResourcePlanAsync(
+        CaravanaResource resource,
+        IEnumerable<IResource> resources,
+        string composeYaml,
+        Dictionary<string, string> envValues,
+        ILogger logger,
+        SecretRedactor redactor,
+        CancellationToken ct
+    )
+    {
+        var (request, settings) = await BuildAsync(resource, resources, composeYaml, envValues, logger, redactor, ct);
+        var apps = CaravanaComposeSplitter.Split(request.Compose, request.Services);
+
+        var problems = ValidateApps(resource.Project, resource.Environment, apps.Select(a => a.Name));
+        if (problems.Count > 0)
+            throw new CaravanaDeployException("Invalid Caravana settings:" + string.Concat(problems.Select(p => "\n  - " + p)));
+
+        return new PerResourcePlan(
+            resource.Project,
+            resource.Environment,
+            ComposeLayoutAppId(resource),
+            apps,
+            settings.Where(kv => kv.Value.SkipRedeploy).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal),
+            settings.Where(kv => kv.Value.Exclude).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal),
+            resource.WaitForDeployment,
+            resource.DeploymentTimeout,
+            resource.PollInterval,
+            OriginHeaders.From(Environment.GetEnvironmentVariable),
+            resource.FailOnSuperseded
+        );
+    }
+
+    /// <summary><c>4 apps: 2 deployed, 1 unchanged, 1 skipped</c>: how many of each outcome there was.</summary>
+    internal static string CompletionText(PerResourceResult result)
+    {
+        var counts = result
+            .Outcomes.GroupBy(o => o.Kind)
+            .OrderBy(g => g.Key)
+            .Select(g => $"{g.Count()} {KindText(g.Key)}");
+        return $"{result.Outcomes.Count} apps: {string.Join(", ", counts)}";
+
+        static string KindText(AppOutcomeKind kind) =>
+            kind == AppOutcomeKind.NotReached ? "not reached" : kind.ToString().ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// The ID of the one app the Compose layout would make of this AppHost, or null when its project, environment
+    /// or name can't make an app ID (then no such app exists).
+    /// </summary>
+    internal static string? ComposeLayoutAppId(CaravanaResource resource) =>
+        CaravanaPlace.Validate(resource.ComposeLayoutProject, resource.Environment, resource.AppName).Count > 0
+            ? null
+            : CaravanaPlace.AppId(resource.ComposeLayoutProject, resource.Environment, resource.AppName);
+
+    /// <summary>
+    /// What stops a resource from being an app of its own: a name Caravana doesn't take, or an app ID that, with
+    /// the service's name, is longer than the 63 characters Caravana allows. Empty when all are fine.
+    /// </summary>
+    internal static IReadOnlyList<string> ValidateApps(string project, string environment, IEnumerable<string> names)
+    {
+        var problems = new List<string>();
+        foreach (var name in names)
+        {
+            if (!CaravanaPlace.IsValidName(name))
+            {
+                problems.Add(
+                    $"Resource '{name}' can't be an app of its own: its name is not a Caravana name (lowercase letters, numbers and "
+                        + "single dashes, at most 63 characters). Rename the resource."
+                );
+                continue;
+            }
+
+            // The app's one service is named after the resource: the app ID, a dash and that name must fit.
+            var appId = CaravanaPlace.AppId(project, environment, name);
+            var length = appId.Length + 1 + name.Length;
+            if (length > CaravanaPlace.MaxAppAndServiceLength)
+                problems.Add(
+                    $"Resource '{name}' makes an app ID and service name {length} characters long ('{appId}' and '{name}'); "
+                        + $"Caravana allows {CaravanaPlace.MaxAppAndServiceLength}. Shorten the resource's name, the project's or the environment's."
+                );
+        }
+        return problems;
+    }
+
+    /// <summary>
     /// Resolves the secrets, transforms what Aspire wrote and makes the request. A provider secret's
     /// stand-in replaces whatever value the .env file holds for it, and no real value is read for it.
     /// </summary>
     internal static async Task<ComposeRequest> BuildRequestAsync(
+        CaravanaResource resource,
+        IEnumerable<IResource> resources,
+        string composeYaml,
+        Dictionary<string, string> envValues,
+        ILogger logger,
+        SecretRedactor redactor,
+        CancellationToken ct
+    ) => (await BuildAsync(resource, resources, composeYaml, envValues, logger, redactor, ct)).Request;
+
+    private static async Task<(ComposeRequest Request, Dictionary<string, CaravanaServiceSettings> Settings)> BuildAsync(
         CaravanaResource resource,
         IEnumerable<IResource> resources,
         string composeYaml,
@@ -100,7 +249,15 @@ internal static class CaravanaDeployer
         var settings = await CollectSettingsAsync(resource, ct);
 
         var transformed = CaravanaComposeTransformer.Transform(
-            new TransformInput(composeYaml, envValues, secrets, resource.DeployDashboard, settings, providerSecrets)
+            new TransformInput(
+                composeYaml,
+                envValues,
+                secrets,
+                resource.DeployDashboard,
+                settings,
+                providerSecrets,
+                AppPerResource: resource.Layout == CaravanaLayout.AppPerResource
+            )
         );
         foreach (var warning in transformed.Warnings)
             logger.LogWarning("{Warning}", redactor.Redact(warning));
@@ -109,11 +266,12 @@ internal static class CaravanaDeployer
                 "The Compose file can't be sent to Caravana:" + string.Concat(transformed.Errors.Select(e => "\n  - " + redactor.Redact(e)))
             );
 
-        return new ComposeRequest(
+        var request = new ComposeRequest(
             transformed.Compose!,
             string.IsNullOrWhiteSpace(resource.DisplayName) ? null : resource.DisplayName,
             transformed.Services
         );
+        return (request, settings);
     }
 
     /// <summary>
@@ -152,9 +310,29 @@ internal static class CaravanaDeployer
         return found;
     }
 
-    private static void Validate(CaravanaResource resource, ILogger logger)
+    internal static void Validate(CaravanaResource resource, ILogger logger)
     {
-        var problems = new List<string>(CaravanaPlace.Validate(resource.Project, resource.Environment, resource.AppName));
+        var perResource = resource.Layout == CaravanaLayout.AppPerResource;
+        var problems = new List<string>(
+            perResource
+                ? CaravanaPlace.ValidatePlace(resource.Project, resource.Environment)
+                : CaravanaPlace.Validate(resource.Project, resource.Environment, resource.AppName)
+        );
+
+        if (perResource)
+        {
+            if (!CaravanaPlace.IsValidName(resource.Project) && resource.Project == resource.DefaultAppName)
+                problems.Add("The project defaults to the name given to PublishToCaravana with Layout = AppPerResource: set Project to a Caravana name.");
+            if (resource.AppNameSource is not null)
+                problems.Add(
+                    "AppName is not used with Layout = AppPerResource: each app is named after its resource. "
+                        + "Remove AppName, or use Layout = Compose."
+                );
+            if (resource.DisplayName.Length > 0)
+                logger.LogWarning(
+                    "DisplayName is ignored with Layout = AppPerResource: each app is shown under its resource's name."
+                );
+        }
 
         if (!Uri.TryCreate(resource.Url, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
             problems.Add("Url must be an absolute http(s) address such as https://caravana.example.com.");
@@ -297,7 +475,20 @@ internal static class CaravanaDeployer
                 case CaravanaExcludeAnnotation:
                     s.Exclude = true;
                     break;
+                case CaravanaSkipRedeployAnnotation:
+                    s.SkipRedeploy = true;
+                    break;
             }
+        }
+        if (resource.Layout == CaravanaLayout.Compose)
+        {
+            foreach (var (name, s) in settings)
+                if (s.SkipRedeploy)
+                    throw new CaravanaDeployException(
+                        $"'{name}' has WithCaravanaSkipRedeploy, which applies only to Layout = AppPerResource: one Compose app "
+                            + "can't skip one of its services. Nothing was sent. Use WithCaravanaExclude to leave the service out "
+                            + "of the app, or switch the layout."
+                    );
         }
         // A scheduled restore is part of the service's backup policy in Caravana, so it needs one.
         foreach (var (name, s) in settings)
