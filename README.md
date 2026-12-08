@@ -1,7 +1,7 @@
 # CosmicChimps.Aspire.Hosting.Caravana
 
-Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana),
-a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
+Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana)
+([docs](https://cosmic-chimps.github.io/caravana/)), a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
 images (as Aspire always does), turns the AppHost into **one Caravana app** (each resource a service),
 deploys it, waits until it is healthy and prints Caravana's warnings, or fails with Caravana's reason.
 Run it again and the same app is updated. Or give each resource its own app, so a deploy can leave Postgres
@@ -22,8 +22,8 @@ alone and update only the web app: see [One app per resource](#one-app-per-resou
 - A container registry both `aspire deploy` can push to and Caravana can pull from.
 - For `Layout = CaravanaLayout.AppPerResource`: Caravana 0.25.2 or later, and a token that covers the whole
   project: a project deploy token (Caravana 0.27.0 or later). See [One app per resource](#one-app-per-resource).
-- For `AsCaravanaProviderSecret`: Caravana 0.21.0 or later with a secret provider set up, and the release
-  with secret templates (API 0.59.0) when a parameter is used inside a longer value. See
+- For `AsCaravanaProviderSecret`: Caravana 0.21.0 or later with a secret provider set up, and Caravana 0.23.0
+  or later (secret templates) when a parameter is used inside a longer value. See
   [Secrets from a Caravana secret provider](#secrets-from-a-caravana-secret-provider).
 
 ## Install
@@ -201,6 +201,10 @@ if (!builder.Configuration.GetValue("Deploy:Postgres", true))
     db.WithCaravanaExclude(caravana);
 ```
 
+`WithCaravanaSkipRedeploy` only asks whether the app exists, so it also holds back changes you mean to send
+(a new image tag, a variable, a volume). To send one, deploy once without the call, or make the call depend
+on configuration the same way (`Deploy:RedeployPostgres=true`) and set it for that one deploy.
+
 ### The token
 
 Use a **project deploy token** (Caravana 0.27.0 or later). In Caravana, make a "Deploy only" token for the
@@ -228,7 +232,14 @@ see it.
 
 While an app with more than one service exists at the ID the Compose layout uses (project from the `Project`
 setting, else `default`; app name the name given to `PublishToCaravana`, or `AppName`), the step refuses
-`AppPerResource` before sending anything, naming that app and pointing here. To switch:
+`AppPerResource` before sending anything, naming that app and pointing here.
+
+That check needs to read the old app, and a project deploy token can only read its own project. When the old
+app is in another project (`default`, the Compose layout's default), the token can't see it: the step logs that
+it couldn't check and goes on, and the new apps start empty beside the old one. Look for the old app yourself
+before the first `AppPerResource` deploy, or run that deploy with a token that can read both projects.
+
+To switch:
 
 1. **Back up, outside Caravana.** Dump each database yourself (`pg_dump` for Postgres) and copy out what the
    volumes hold, to somewhere of your own. A backup that `WithCaravanaBackup` made is no help here: Caravana
@@ -299,10 +310,10 @@ The Compose file Aspire writes uses the parameter in both ways. The request's ov
   `AsCaravanaProviderSecret`) fails, naming the service and the variable: make both references, or give the
   typed one its own variable. Using the parameter in a `command`, a label or any field that isn't an
   environment value fails too, naming where.
-- **Needs Caravana 0.21.0 or later** for a whole-value reference, and a Caravana with secret templates (the
-  release with API 0.59.0) when the parameter is part of a longer value. Caravana's API ignores fields it
-  doesn't know, so an older one would drop them and leave the secret empty: the publisher reads the version
-  from `GET /v1/health` first and refuses the deploy, before anything is sent, when it is too old. A `dev`
+- **Needs Caravana 0.21.0 or later** for a whole-value reference, and Caravana 0.23.0 or later (secret
+  templates) when the parameter is part of a longer value. An older Caravana would refuse the field it doesn't
+  know, without saying which release you need: the publisher reads the version from `GET /v1/health` first and
+  refuses the deploy, before anything is sent, naming the release to upgrade to. A `dev`
   build of Caravana can't be compared and is allowed, with a warning.
 - When a value changes in Bella, **Refresh secrets** on the app's Variables page in Caravana's console (or
   `POST /v1/apps/{id}/secrets/refresh`) reads every reference again and rolls the running version out with

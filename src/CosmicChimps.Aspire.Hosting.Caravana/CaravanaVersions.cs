@@ -1,9 +1,10 @@
 namespace CosmicChimps.Aspire.Hosting.Caravana;
 
 /// <summary>
-/// The Caravana releases that first understood what the publisher sends. Caravana's API ignores
-/// fields it doesn't know, so an older Caravana would take a reference as a secret with no value and
-/// say nothing: the publisher reads the version from <c>GET /v1/health</c> and refuses first.
+/// The Caravana releases that first understood what the publisher sends. Caravana's API rejects fields
+/// it doesn't know (400), so an older Caravana would refuse the deploy naming a field, without saying a
+/// newer Caravana is needed: the publisher reads the version from <c>GET /v1/health</c> and refuses
+/// first, before anything is sent, with the release to upgrade to.
 /// </summary>
 internal static class CaravanaVersions
 {
@@ -14,11 +15,8 @@ internal static class CaravanaVersions
 
     /// <summary>
     /// The first release with secret templates (<c>template</c> and <c>refs</c> on a secret, API 0.59.0,
-    /// Caravana feature 053).
+    /// Caravana feature 053): Caravana 0.23.0.
     /// </summary>
-    // TODO: set this to the Caravana release that ships feature 053 before this package is released. 0.23.0
-    // is a guess (the release after 0.22.0): a Caravana between 0.22.0 and the real one would pass the
-    // check and silently drop the template.
     internal static readonly Version MinForSecretTemplates = new(0, 23, 0);
 
     /// <summary>
