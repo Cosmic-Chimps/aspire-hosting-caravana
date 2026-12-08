@@ -8,8 +8,8 @@
     <!-- NuGet package metadata -->
     <PackageId>CosmicChimps.Aspire.Hosting.Caravana</PackageId>
     <IsPackable>true</IsPackable>
-    <PackageTags>aspire hosting caravana nomad docker deployment paas</PackageTags>
-    <Description>Caravana deployment integration for Aspire: `aspire deploy` publishes the AppHost to Caravana (a self-hosted PaaS on Nomad) as one app, with secrets, volumes, domains, health checks and backups.</Description>
+    <PackageTags>aspire dotnet-aspire hosting caravana nomad docker deployment paas self-hosted</PackageTags>
+    <Description>Caravana deployment integration for Aspire: `aspire deploy` publishes the AppHost to Caravana (a self-hosted PaaS on Nomad) as one app, or as one app per resource so a deploy can update the web app and leave the database alone, with secrets, volumes, domains, health checks and backups.</Description>
     <Authors>Cosmic Chimps</Authors>
     <Company>Cosmic Chimps</Company>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

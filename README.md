@@ -1,7 +1,7 @@
 # CosmicChimps.Aspire.Hosting.Caravana
 
-Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana),
-a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
+Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana)
+([docs](https://cosmic-chimps.github.io/caravana/)), a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
 images (as Aspire always does), turns the AppHost into **one Caravana app** (each resource a service),
 deploys it, waits until it is healthy and prints Caravana's warnings, or fails with Caravana's reason.
 Run it again and the same app is updated. Or give each resource its own app, so a deploy can leave Postgres
