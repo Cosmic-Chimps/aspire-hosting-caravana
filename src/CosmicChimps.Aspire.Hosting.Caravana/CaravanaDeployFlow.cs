@@ -30,7 +30,7 @@ internal sealed class CaravanaDeployFlow(CaravanaApiClient api, SecretRedactor r
 
     internal async Task<DeploymentInfo> RunAsync(DeployPlan plan, CancellationToken ct)
     {
-        // Before anything is written: an older Caravana ignores fields it doesn't know.
+        // Before anything is written: an older Caravana refuses fields it doesn't know without naming the release.
         await CheckServerAsync(null, null, null, [plan.Body], ct);
 
         var placeIsGuaranteed = await EnsurePlaceAsync(plan.Project, plan.Environment, ct);

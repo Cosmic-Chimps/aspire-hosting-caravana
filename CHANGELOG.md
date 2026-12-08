@@ -17,6 +17,10 @@ release renames it.
   Compose app (in project `default`, outside the token's scope) is information, no longer a warning: every CI run
   printed it. Any other refusal to read that app is still a warning.
 - The package description on NuGet mentions the one-app-per-resource layout, and the README links to Caravana's docs.
+- README: secret templates need Caravana 0.23.0 (named instead of "the release with API 0.59.0"); an older
+  Caravana refuses the unknown field rather than dropping it, as the README said; how to send a change to a
+  resource with `WithCaravanaSkipRedeploy`; and, when switching from one Compose app, that a project deploy token
+  can't see an old app in another project such as `default`.
 
 ## 17.0.2 - 2026-12-07
 
