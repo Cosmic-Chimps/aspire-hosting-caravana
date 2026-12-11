@@ -165,7 +165,11 @@ public static partial class CaravanaResourceExtensions
     /// <summary>
     /// The check Nomad runs. Without it a service with ports is checked over TCP on its first port.
     /// </summary>
-    /// <param name="path">Makes it an HTTP check on this path, e.g. <c>/health</c>. Leave it out for TCP.</param>
+    /// <param name="path">
+    /// Makes it an HTTP check on this path, e.g. <c>/health</c>. Leave it out for TCP. Aspire's ServiceDefaults
+    /// map <c>/health</c> and <c>/alive</c> only in Development, and a deployed app runs in Production: see the
+    /// README's "Health checks and ServiceDefaults".
+    /// </param>
     /// <param name="port">The container port to check. Leave it out when the service has one port.</param>
     public static IResourceBuilder<T> WithCaravanaHealthCheck<T>(
         this IResourceBuilder<T> resourceBuilder,
