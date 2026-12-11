@@ -1,5 +1,7 @@
 # CosmicChimps.Aspire.Hosting.Caravana
 
+[![NuGet version](https://img.shields.io/nuget/v/CosmicChimps.Aspire.Hosting.Caravana.svg?style=flat-square)](https://www.nuget.org/packages/CosmicChimps.Aspire.Hosting.Caravana/)
+
 Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana)
 ([docs](https://cosmic-chimps.github.io/caravana/)), a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
 images (as Aspire always does), turns the AppHost into **one Caravana app** (each resource a service),
