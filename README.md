@@ -1,5 +1,7 @@
 # CosmicChimps.Aspire.Hosting.Caravana
 
+[![NuGet version](https://img.shields.io/nuget/v/CosmicChimps.Aspire.Hosting.Caravana.svg?style=flat-square)](https://www.nuget.org/packages/CosmicChimps.Aspire.Hosting.Caravana/)
+
 Publish an [Aspire](https://aspire.dev) AppHost to [Caravana](https://github.com/Cosmic-Chimps/caravana)
 ([docs](https://cosmic-chimps.github.io/caravana/)), a self-hosted PaaS on Nomad. Add one line to your AppHost and `aspire deploy` builds and pushes your
 images (as Aspire always does), turns the AppHost into **one Caravana app** (each resource a service),
@@ -71,7 +73,7 @@ builder.AddDotnetProject("web", "../Shop.Web/Shop.Web.csproj")  // Aspire 17: a 
     .WithReference(db)
     .WaitFor(db)
     .WithCaravanaDomain(caravana, shopDomain)          // or a literal: "shop.example.com"
-    .WithCaravanaHealthCheck(caravana, "/health");
+    .WithCaravanaHealthCheck(caravana, "/health");      // see "Health checks and ServiceDefaults" below
 
 builder.Build().Run();
 ```
@@ -122,7 +124,7 @@ All take the `caravana` builder and go on any resource (`T : IResource`).
 | Call | Does |
 | --- | --- |
 | `WithCaravanaDomain(caravana, host, port?)` | Routes a public host over HTTPS. `host` is a string or a parameter. Leave `port` out when the service has one port. |
-| `WithCaravanaHealthCheck(caravana, path?, port?)` | The check Nomad runs: HTTP on `path`, or TCP without it. |
+| `WithCaravanaHealthCheck(caravana, path?, port?)` | The check Nomad runs: HTTP on `path`, or TCP without it. With Aspire's ServiceDefaults, see [Health checks and ServiceDefaults](#health-checks-and-servicedefaults). |
 | `WithCaravanaBackup(caravana, engine, schedule?, keep?)` | `Postgres` (a dump) or `Volume` (the volumes archived while the service is stopped for a few seconds). Needs a backup destination in Caravana. |
 | `WithCaravanaScheduledRestore(caravana, from, schedule)` | Restores, on `schedule` (five-field cron, UTC), the service's backup pinned in Caravana under the label `from` (such as `golden`): for instance a demo reset every night. Needs `WithCaravanaBackup` on the same service and a Caravana with scheduled restores (API 0.39.0; an older one refuses the deploy). Until a backup is pinned under the label, the deploy warns and each restore is refused and shown on Caravana's needs-you list. |
 | `WithCaravanaIdentity(caravana, name, audience, ttl?)` | Asks Caravana for a Nomad workload identity: each copy finds a signed token for `audience` (1 to 4 values) in `/secrets/nomad_<name>.jwt`, renewed by Nomad, to prove who it is to another system without a stored secret. `ttl` is whole seconds, 1 minute to 24 hours (Caravana's default is 1 hour). Up to 4 identities per service, each with its own name. Needs Caravana API 0.41.0 (an older one refuses the deploy). The publisher never reads or stores the token. |
@@ -134,6 +136,15 @@ All take the `caravana` builder and go on any resource (`T : IResource`).
 A service with more than one port (the dashboard has three) needs to say which one is its front: the
 publisher uses its first published port (else the first exposed one) for the health check and for a
 domain without `port`.
+
+### Health checks and ServiceDefaults
+
+The `MapDefaultEndpoints()` of Aspire's ServiceDefaults project maps `/health` and `/alive` only when the app runs in
+Development, and an app deployed to Caravana runs in Production: neither Aspire's Compose output nor the publisher sets
+`ASPNETCORE_ENVIRONMENT`. An HTTP check on either path then always fails, and Nomad reverts the deploy. Either take the
+two `MapHealthChecks` calls in the ServiceDefaults project's `Extensions.cs` out of their
+`if (app.Environment.IsDevelopment())`, or leave the path out for a TCP check. The paths are then public on the app's
+domains too; by default they answer only `Healthy` or `Unhealthy`.
 
 ## One app per resource
 
